@@ -93,6 +93,18 @@ Stop-Transcript | Out-Null";
 
         public static void Patch()
         {
+            // «Удалить OneDrive»: оригинальный `Start-Process OneDriveSetup.exe /uninstall -Wait` на Windows 11 (проверено на 25H2 в Hyper-V)
+            // на этапе specialize не завершается никогда - установка зависает на «Идёт подготовка». OneDrive там ставится только при первом входе
+            // (команда в Run шаблона Default), поэтому главное - удалить этот пункт автозапуска, а /uninstall ждём не дольше минуты.
+            Tw od;
+            if (Cat.TwIndex.TryGetValue("onedriveremove", out od))
+                od.Lines = new string[] {
+                    "Get-Process OneDrive -ErrorAction SilentlyContinue | Stop-Process -Force",
+                    "$od = \"$env:SystemRoot\\SysWOW64\\OneDriveSetup.exe\"; if (-not (Test-Path $od)) { $od = \"$env:SystemRoot\\System32\\OneDriveSetup.exe\" }",
+                    "if (Test-Path $od) { $pr = Start-Process $od -ArgumentList \"/uninstall\" -PassThru; if (-not $pr.WaitForExit(60000)) { Get-Process OneDriveSetup -ErrorAction SilentlyContinue | Stop-Process -Force } }",
+                    "reg.exe delete \"HKU\\DefUser\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v OneDriveSetup /f 2>$null | Out-Null",
+                    "RegSet 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\OneDrive' 'DisableFileSyncNGSC' REG_DWORD '1'" };
+
             // поле поиска: пометка onboarding + проверка при каждом входе
             Tw s;
             if (Cat.TwIndex.TryGetValue("nosearchbox", out s))
