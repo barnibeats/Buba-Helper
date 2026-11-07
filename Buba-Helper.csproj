@@ -25,5 +25,6 @@
     <EmbeddedResource Include="src\Gen\gendata.json" LogicalName="WinInstaller.gendata.json" />
     <EmbeddedResource Include="assets\net-drivers.zip" LogicalName="WinInstaller.netdrivers.zip" Condition="Exists('assets\net-drivers.zip')" />
     <EmbeddedResource Include="assets\bootsect.exe" LogicalName="WinInstaller.bootsect.exe" Condition="Exists('assets\bootsect.exe')" />
+    <EmbeddedResource Include="assets\oscdimg.exe" LogicalName="WinInstaller.oscdimg.exe" Condition="Exists('assets\oscdimg.exe')" />
   </ItemGroup>
 </Project>

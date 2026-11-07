@@ -32,20 +32,20 @@ namespace WinInstaller
             return (b / 1048576.0).ToString("0") + " МБ";
         }
 
-        public static string Sha256File(string file, Action<int> pct)
+        public static string Sha256File(string file, Action<double> pct)
         {
             using (FileStream fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
             using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
             {
                 byte[] buf = new byte[4 << 20];
                 long done = 0, total = Math.Max(1, fs.Length);
-                int last = -1, n;
+                long last = -1; int n;
                 while ((n = fs.Read(buf, 0, buf.Length)) > 0)
                 {
                     sha.TransformBlock(buf, 0, n, null, 0);
                     done += n;
-                    int p = (int)(done * 100 / total);
-                    if (p != last && pct != null) { last = p; pct(p); }
+                    long tenth = done * 1000 / total;                     // шаг 0,1 %
+                    if (tenth != last && pct != null) { last = tenth; pct(tenth / 10.0); }
                 }
                 sha.TransformFinalBlock(buf, 0, 0);
                 StringBuilder sb = new StringBuilder();
@@ -65,12 +65,40 @@ namespace WinInstaller
         /// </summary>
         public static string BootsectPath()
         {
-            string p = FindTool("bootsect.exe");
+            return FindTool("bootsect.exe") ?? EmbeddedTool("bootsect.exe");
+        }
+
+        /// <summary>
+        /// oscdimg.exe (сборка ISO): сначала из папки tools / PATH / установленного ADK, иначе вшитый в программу
+        /// (x64, Windows ADK) извлекается во временную папку. Скачивать и класть ничего не нужно.
+        /// </summary>
+        public static string OscdimgPath()
+        {
+            string p = FindTool("oscdimg.exe");
             if (p != null) return p;
+            string pf = Environment.GetEnvironmentVariable("ProgramFiles(x86)") ?? Environment.GetEnvironmentVariable("ProgramFiles");
+            if (pf != null)
+            {
+                foreach (string arch in new string[] { "amd64", "x86", "arm64" })
+                {
+                    try
+                    {
+                        string f = Path.Combine(pf, @"Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\" + arch + @"\Oscdimg\oscdimg.exe");
+                        if (File.Exists(f)) return f;
+                    }
+                    catch { }
+                }
+            }
+            return EmbeddedTool("oscdimg.exe");
+        }
+
+        /// <summary>Достаёт вшитый в exe ресурс WinInstaller.&lt;имя&gt; во временную папку (x64). null - ресурса нет или система 32-разрядная.</summary>
+        public static string EmbeddedTool(string name)
+        {
             if (!Environment.Is64BitOperatingSystem) return null;
             try
             {
-                using (Stream s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("WinInstaller.bootsect.exe"))
+                using (Stream s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("WinInstaller." + name))
                 {
                     if (s == null) return null;
                     byte[] data = new byte[s.Length];
@@ -78,7 +106,7 @@ namespace WinInstaller
                     while (off < data.Length && (n = s.Read(data, off, data.Length - off)) > 0) off += n;
                     string dir = Path.Combine(Path.GetTempPath(), "Buba-Helper");
                     Directory.CreateDirectory(dir);
-                    string dst = Path.Combine(dir, "bootsect.exe");
+                    string dst = Path.Combine(dir, name);
                     bool same = false;
                     try { same = File.Exists(dst) && Sha256Bytes(File.ReadAllBytes(dst)) == Sha256Bytes(data); } catch { }
                     if (!same) File.WriteAllBytes(dst, data);

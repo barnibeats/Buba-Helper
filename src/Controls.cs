@@ -109,13 +109,13 @@ namespace WinInstaller
             Color fg = Theme.Text;
             if (!Enabled)
             {
-                Theme.FillRound(g, r, 8, Primary ? Theme.C(38, 44, 66) : Ghost ? Theme.ParentBg(this) : Theme.C(27, 31, 40));
+                Theme.FillRound(g, r, 8, Primary ? Theme.PrimOff : Ghost ? Theme.ParentBg(this) : Theme.BtnOff);
                 fg = Theme.Dim;
             }
             else if (Primary)
             {
-                Color t = down ? Theme.AccentLo : hot ? Theme.C(138, 164, 255) : Theme.C(108, 138, 255);
-                Color b = down ? Theme.C(60, 86, 210) : hot ? Theme.C(100, 130, 255) : Theme.C(78, 108, 244);
+                Color t = down ? Theme.Mix(Theme.PrimTop, Color.Black, 0.18) : hot ? Theme.Mix(Theme.PrimTop, Color.White, 0.14) : Theme.PrimTop;
+                Color b = down ? Theme.Mix(Theme.PrimBot, Color.Black, 0.18) : hot ? Theme.Mix(Theme.PrimBot, Color.White, 0.14) : Theme.PrimBot;
                 Theme.GradRound(g, r, 8, t, b);
                 fg = Color.White;
             }
@@ -175,15 +175,15 @@ namespace WinInstaller
             Graphics g = e.Graphics;
             g.Clear(Theme.ParentBg(this));
             Theme.Smooth(g);
-            Color fg = Checked ? Theme.Text : hot ? Theme.C(205, 211, 224) : Theme.Muted;
+            Color fg = Checked ? Theme.Text : hot ? Theme.Text : Theme.Muted;
             if (!Enabled) fg = Theme.Dim;
             if (Checked)
             {
-                Theme.FillRound(g, new RectangleF(2, 9, Width - 5, Height - 18), 8, Theme.C(26, 31, 42));
+                Theme.FillRound(g, new RectangleF(2, 9, Width - 5, Height - 18), 8, Theme.Card);
                 using (GraphicsPath gp = Theme.Round(new RectangleF(14, Height - 4, Width - 28, 3), 1.5f))
                 using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillPath(b, gp);
             }
-            else if (hot) Theme.FillRound(g, new RectangleF(2, 9, Width - 5, Height - 18), 8, Theme.C(22, 26, 34));
+            else if (hot) Theme.FillRound(g, new RectangleF(2, 9, Width - 5, Height - 18), 8, Theme.Hover);
             int tw = TextRenderer.MeasureText(g, Text, Font, new Size(int.MaxValue, int.MaxValue), Theme.TF).Width;
             int gw = Icon == null ? 0 : 26;
             int x = (Width - tw - gw) / 2;
@@ -219,7 +219,7 @@ namespace WinInstaller
             RectangleF box = new RectangleF(1.5f, 1.5f, 17, 17);
             if (Checked)
             {
-                Theme.GradRound(g, box, 5, Enabled ? Theme.C(108, 138, 255) : Theme.C(52, 62, 100), Enabled ? Theme.C(78, 108, 244) : Theme.C(44, 52, 88));
+                Theme.GradRound(g, box, 5, Enabled ? Theme.PrimTop : Theme.AccentOff1, Enabled ? Theme.PrimBot : Theme.AccentOff2);
                 using (Pen p = new Pen(Color.White, 2f))
                 {
                     p.StartCap = LineCap.Round; p.EndCap = LineCap.Round; p.LineJoin = LineJoin.Round;
@@ -263,7 +263,7 @@ namespace WinInstaller
             RectangleF c = new RectangleF(1.5f, 1.5f, 17, 17);
             if (Checked)
             {
-                using (SolidBrush b = new SolidBrush(Enabled ? Theme.Accent : Theme.C(52, 62, 100))) g.FillEllipse(b, c);
+                using (SolidBrush b = new SolidBrush(Enabled ? Theme.Accent : Theme.AccentOff1)) g.FillEllipse(b, c);
                 using (SolidBrush b = new SolidBrush(Color.White)) g.FillEllipse(b, 6.5f, 6.5f, 7f, 7f);
             }
             else
@@ -347,9 +347,9 @@ namespace WinInstaller
         {
             if (e.Index < 0) return;
             bool sel = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
-            using (SolidBrush b = new SolidBrush(sel ? Theme.C(44, 56, 98) : Theme.C(28, 33, 43))) e.Graphics.FillRectangle(b, e.Bounds);
+            using (SolidBrush b = new SolidBrush(sel ? Theme.SelBg : Theme.Card)) e.Graphics.FillRectangle(b, e.Bounds);
             TextRenderer.DrawText(e.Graphics, GetItemText(Items[e.Index]), Font, new Rectangle(e.Bounds.X + 10, e.Bounds.Y, e.Bounds.Width - 14, e.Bounds.Height),
-                sel ? Color.White : Theme.Text, Theme.TF);
+                Theme.Text, Theme.TF);
         }
 
         void PaintFace(Graphics g)
@@ -358,10 +358,11 @@ namespace WinInstaller
             Theme.Smooth(g);
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 2, Height - 2);
             bool open = DroppedDown;
-            Theme.FillRound(g, r, 7, Enabled ? (hot && !open ? Theme.C(38, 44, 57) : Theme.Field) : Theme.C(27, 31, 40));
+            Theme.FillRound(g, r, 7, Enabled ? (hot && !open ? Theme.Hover : Theme.Field) : Theme.BtnOff);
             Theme.StrokeRound(g, r, 7, open || (Focused && ShowFocusCues) ? Theme.Accent : hot ? Theme.LineHi : Theme.Line, 1f);
             string text = SelectedItem != null ? GetItemText(SelectedItem) : "";
-            TextRenderer.DrawText(g, text, Font, new Rectangle(10, 0, Width - 34, Height), Enabled ? Theme.Text : Theme.Dim, Theme.TF);
+            Color faceBg = Enabled ? (hot && !open ? Theme.Hover : Theme.Field) : Theme.BtnOff;
+            TextRenderer.DrawText(g, text, Font, new Rectangle(10, 0, Width - 34, Height), Enabled ? Theme.Text : Theme.Dim, faceBg, Theme.TF);
             using (Pen p = new Pen(Enabled ? Theme.Muted : Theme.Dim, 1.8f))
             {
                 p.StartCap = LineCap.Round; p.EndCap = LineCap.Round; p.LineJoin = LineJoin.Round;
@@ -380,7 +381,7 @@ namespace WinInstaller
                 try
                 {
                     if (Width > 0 && Height > 0)
-                        using (Bitmap bmp = new Bitmap(Width, Height))
+                        using (Bitmap bmp = new Bitmap(Width, Height, System.Drawing.Imaging.PixelFormat.Format24bppRgb))   // без альфа-канала: GDI-текст на ARGB-битмапе даёт «жирную» кайму
                         {
                             using (Graphics bg = Graphics.FromImage(bmp)) PaintFace(bg);
                             using (Graphics g = Graphics.FromHdc(hdc)) g.DrawImageUnscaled(bmp, 0, 0);
@@ -458,7 +459,7 @@ namespace WinInstaller
             }
             inner.GotFocus += delegate { focus = true; Invalidate(); };
             inner.LostFocus += delegate { focus = false; Invalidate(); };
-            inner.EnabledChanged += delegate { host.BackColor = inner.Enabled ? Theme.Field : Theme.C(28, 32, 41); inner.BackColor = host.BackColor; Invalidate(); };
+            inner.EnabledChanged += delegate { host.BackColor = inner.Enabled ? Theme.Field : Theme.FieldOff; inner.BackColor = host.BackColor; Invalidate(); };
         }
 
         /// <summary>Оформляет поле и возвращает рамку, которую нужно класть в раскладку вместо самого поля.</summary>
@@ -482,7 +483,7 @@ namespace WinInstaller
             g.Clear(Theme.ParentBg(this));
             Theme.Smooth(g);
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 2, Height - 2);
-            Theme.FillRound(g, r, 7, Inner.Enabled ? Theme.Field : Theme.C(28, 32, 41));
+            Theme.FillRound(g, r, 7, Inner.Enabled ? Theme.Field : Theme.FieldOff);
             Theme.StrokeRound(g, r, 7, focus ? Theme.Accent : Theme.Line, 1f);
         }
     }
@@ -495,6 +496,21 @@ namespace WinInstaller
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Height = 8;
         }
+
+        double fraction;
+        /// <summary>Заполнение 0..100 с дробной частью (Value у ProgressBar только целое, поэтому полоса была ступенчатой).</summary>
+        public double Fraction
+        {
+            get { return fraction; }
+            set
+            {
+                value = Math.Max(0, Math.Min(100, value));
+                if (Math.Abs(value - fraction) < 0.005) return;
+                fraction = value;
+                Invalidate();
+            }
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
@@ -502,8 +518,7 @@ namespace WinInstaller
             Theme.Smooth(g);
             RectangleF b = new RectangleF(0, 0, Width, Height);
             Theme.FillRound(g, b, Height / 2f, Theme.Field);
-            double frac = Maximum > Minimum ? (double)(Value - Minimum) / (Maximum - Minimum) : 0;
-            float w = (float)(Width * Math.Max(0, Math.Min(1, frac)));
+            float w = (float)(Width * Math.Max(0, Math.Min(1, fraction / 100.0)));
             if (w >= Height) Theme.GradRound(g, new RectangleF(0, 0, w, Height), Height / 2f, Theme.C(124, 152, 255), Theme.C(139, 108, 255));
             else if (w > 1) Theme.FillRound(g, new RectangleF(0, 0, Math.Max(w, Height / 2f), Height), Height / 2f, Theme.Accent);
         }
@@ -639,7 +654,7 @@ namespace WinInstaller
                 bool isSel = i == sel, isHot = i == hot;
                 NavItem it = Items[i];
                 if (isSel) Theme.FillRound(g, r, 9, Theme.AccentSoft);
-                else if (isHot) Theme.FillRound(g, r, 9, Theme.C(24, 28, 37));
+                else if (isHot) Theme.FillRound(g, r, 9, Theme.Hover);
                 if (isSel)
                 {
                     using (GraphicsPath gp = Theme.Round(new RectangleF(r.X, r.Y + 9, 3.5f, r.Height - 18), 1.7f))
@@ -647,13 +662,13 @@ namespace WinInstaller
                 }
                 if (isSel && Focused && ShowFocusCues) Theme.StrokeRound(g, new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), 9, Theme.Accent, 1f);
                 int x = r.X + 14;
-                Color fg = isSel ? Theme.Text : isHot ? Theme.C(204, 210, 224) : Theme.Muted;
+                Color fg = isSel ? Theme.Text : isHot ? Theme.Text : Theme.Muted;
                 if (Numbered)
                 {
                     RectangleF c = new RectangleF(x, r.Y + (r.Height - 24) / 2f, 24, 24);
                     bool done = sel > i;
                     if (isSel) using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillEllipse(b, c);
-                    else if (done) using (SolidBrush b = new SolidBrush(Theme.C(26, 54, 48))) g.FillEllipse(b, c);
+                    else if (done) using (SolidBrush b = new SolidBrush(Theme.DoneBg)) g.FillEllipse(b, c);
                     else using (Pen p = new Pen(Theme.LineHi, 1.3f)) g.DrawEllipse(p, c.X + 0.5f, c.Y + 0.5f, c.Width - 1, c.Height - 1);
                     if (done) g.DrawImage(Icons.Get("tick", 16, Theme.Ok), c.X + 4, c.Y + 4, 16, 16);
                     else TextRenderer.DrawText(g, (i + 1).ToString(), Theme.Small, Rectangle.Round(c), isSel ? Color.White : Theme.Muted,
@@ -735,7 +750,7 @@ namespace WinInstaller
             using (Pen p = new Pen(Theme.Mix(Theme.Card, Theme.Line, 0.7))) g.DrawLine(p, r.Left, r.Bottom - 1, r.Right, r.Bottom - 1);
             if (sel && e.ColumnIndex == 0)
                 using (SolidBrush b = new SolidBrush(Theme.Accent)) g.FillRectangle(b, r.X, r.Y + 6, 3, r.Height - 13);
-            Color fg = sel ? Color.White : e.Item.ForeColor;
+            Color fg = sel ? Theme.Text : e.Item.ForeColor;
             TextRenderer.DrawText(g, e.SubItem.Text, Font, new Rectangle(r.X + 12, r.Y, Math.Max(4, r.Width - 16), r.Height - 1), fg, Theme.TF);
         }
     }

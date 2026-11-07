@@ -48,11 +48,26 @@ namespace WinInstaller
             return res;
         }
 
+        /// <summary>
+        /// Том, который нельзя форматировать: система, под которой работает программа (кроме RAM-диска X: у WinPE), или диск с самой программой.
+        /// В режиме «только раздел Windows» весь диск не блокируется, поэтому такие тома отсеиваются отдельно.
+        /// </summary>
+        static bool IsLiveVolume(char letter)
+        {
+            letter = char.ToUpper(letter);
+            if (letter == 'X') return false;
+            string sys = (Environment.GetEnvironmentVariable("SystemDrive") ?? "").ToUpper();
+            if (sys.Length > 0 && sys[0] == letter) return true;
+            string app = Util.AppDir() ?? "";
+            return app.Length > 1 && app[1] == ':' && char.ToUpper(app[0]) == letter;
+        }
+
         void RefreshDisks()
         {
             bootDisks = DetectBootDisks();
             int sel = -1;
-            if (lvDisks.SelectedItems.Count > 0) sel = ((DiskInfo)lvDisks.SelectedItems[0].Tag).Number;
+            DiskInfo prevSel = SelectedDisk();
+            if (prevSel != null) sel = prevSel.Number;
             lvDisks.Items.Clear();
             List<DiskInfo> disks;
             try { disks = Native.EnumDisks(); }
@@ -79,8 +94,12 @@ namespace WinInstaller
 
         DiskInfo SelectedDisk()
         {
-            if (lvDisks.SelectedItems.Count == 0) return null;
-            return (DiskInfo)lvDisks.SelectedItems[0].Tag;
+            if (lvDisks.SelectedItems.Count > 0) return (DiskInfo)lvDisks.SelectedItems[0].Tag;
+            // Если страница «Диск» ещё ни разу не показывалась (авторежим --auto), у ListView нет окна и SelectedItems пуст,
+            // хотя флаг Selected у строки уже выставлен.
+            foreach (ListViewItem it in lvDisks.Items)
+                if (it.Selected) return (DiskInfo)it.Tag;
+            return null;
         }
     }
 }

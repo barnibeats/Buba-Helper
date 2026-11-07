@@ -15,27 +15,40 @@ namespace WinInstaller
     {
         public static Color C(int r, int g, int b) { return Color.FromArgb(r, g, b); }
 
-        // поверхности: окно < боковая панель < карточка < поле ввода < наведение
-        public static readonly Color Bg = C(14, 16, 20);
-        public static readonly Color Side = C(18, 21, 27);
-        public static readonly Color Card = C(24, 28, 36);
-        public static readonly Color Card2 = C(29, 34, 44);
-        public static readonly Color Field = C(33, 38, 49);
-        public static readonly Color Hover = C(41, 47, 61);
-        public static readonly Color Line = C(45, 52, 66);
-        public static readonly Color LineHi = C(70, 80, 102);
+        // Светлая тема. Поверхности: окно (серо-голубой) < боковая панель < карточка (белая) < поле ввода < наведение
+        public static readonly Color Bg = C(238, 241, 247);
+        public static readonly Color Side = C(229, 233, 242);
+        public static readonly Color Card = C(255, 255, 255);
+        public static readonly Color Card2 = C(246, 248, 252);
+        public static readonly Color Field = C(245, 247, 251);
+        public static readonly Color Hover = C(227, 232, 243);
+        public static readonly Color Line = C(213, 219, 231);
+        public static readonly Color LineHi = C(170, 180, 201);
         // текст
-        public static readonly Color Text = C(232, 235, 241);
-        public static readonly Color Muted = C(141, 150, 168);
-        public static readonly Color Dim = C(92, 100, 117);
+        public static readonly Color Text = C(24, 29, 40);
+        public static readonly Color Muted = C(95, 106, 128);
+        public static readonly Color Dim = C(148, 157, 176);
         // акценты
-        public static readonly Color Accent = C(91, 124, 255);
-        public static readonly Color AccentHi = C(124, 152, 255);
-        public static readonly Color AccentLo = C(66, 94, 226);
-        public static readonly Color AccentSoft = C(31, 39, 70);
-        public static readonly Color Ok = C(61, 214, 140);
-        public static readonly Color Warn = C(242, 184, 75);
-        public static readonly Color Danger = C(255, 107, 107);
+        public static readonly Color Accent = C(66, 99, 235);
+        public static readonly Color AccentHi = C(52, 84, 214);
+        public static readonly Color AccentLo = C(44, 72, 190);
+        public static readonly Color AccentSoft = C(222, 230, 255);
+        public static readonly Color Ok = C(22, 150, 92);
+        public static readonly Color Warn = C(190, 120, 6);
+        public static readonly Color Danger = C(209, 52, 56);
+        // значения, которые раньше были зашиты в контролах
+        public static readonly Color PrimTop = C(84, 116, 248);        // основная кнопка и флажок: верх градиента
+        public static readonly Color PrimBot = C(60, 91, 230);         // низ градиента
+        public static readonly Color PrimOff = C(190, 202, 242);       // основная кнопка недоступна
+        public static readonly Color BtnOff = C(234, 238, 245);        // обычная кнопка / список недоступны
+        public static readonly Color FieldOff = C(237, 240, 246);      // поле ввода недоступно
+        public static readonly Color AccentOff1 = C(176, 189, 236);    // флажок / переключатель недоступны
+        public static readonly Color AccentOff2 = C(162, 176, 228);
+        public static readonly Color SelBg = C(222, 230, 255);         // выбранный пункт выпадающего списка
+        public static readonly Color DoneBg = C(214, 243, 228);        // пройденный шаг мастера
+        public static readonly Color LogText = C(60, 70, 92);          // текст журнала
+        public static readonly Color AlertBg = C(255, 246, 219);       // жёлтая плашка предупреждения
+        public static readonly Color AlertText = C(112, 74, 0);
 
         public static Color Ink { get { return Text; } }
 
@@ -97,7 +110,10 @@ namespace WinInstaller
         }
     }
 
-    /// <summary>Тёмный режим окон Windows 10/11: заголовок окна и полосы прокрутки. Всё в try/catch: в WinPE и старых системах просто не сработает.</summary>
+    /// <summary>
+    /// Оформление окон Windows 10/11 под светлую тему: светлый заголовок окна и обычные полосы прокрутки.
+    /// (Имя класса осталось от тёмной темы, чтобы не менять все вызовы.) Всё в try/catch: в WinPE и старых системах просто не сработает.
+    /// </summary>
     static class Dark
     {
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
@@ -107,19 +123,19 @@ namespace WinInstaller
 
         public static void Init()
         {
-            try { AllowDarkModeForApp(1); } catch { }
+            try { AllowDarkModeForApp(0); } catch { }     // 0 = светлая тема приложения (системные окна и диалоги тоже светлые)
         }
 
         public static void Title(IntPtr h)
         {
-            try { int v = 1; DwmSetWindowAttribute(h, 20, ref v, 4); DwmSetWindowAttribute(h, 19, ref v, 4); } catch { }
+            try { int v = 0; DwmSetWindowAttribute(h, 20, ref v, 4); DwmSetWindowAttribute(h, 19, ref v, 4); } catch { }
         }
 
-        /// <summary>Тёмные полосы прокрутки у окна/списка.</summary>
+        /// <summary>Светлые полосы прокрутки у окна/списка.</summary>
         public static void Scroll(IntPtr h)
         {
-            try { AllowDarkModeForWindow(h, true); } catch { }
-            try { SetWindowTheme(h, "DarkMode_Explorer", null); } catch { }
+            try { AllowDarkModeForWindow(h, false); } catch { }
+            try { SetWindowTheme(h, "Explorer", null); } catch { }
         }
 
         public static void Scroll(Control c)

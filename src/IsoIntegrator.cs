@@ -56,25 +56,9 @@ namespace WinInstaller
         }
 
         public Action<string> Log = delegate { };
-        public Action<int, string> Progress = delegate { };   // общий процент и текст статуса
+        public Action<double, string, double> Progress = delegate { };   // общий процент, текст этапа, процент этапа (-1 = без процента)
 
-        public static string FindOscdimg()
-        {
-            string p = Util.FindTool("oscdimg.exe");
-            if (p != null) return p;
-            string pf = Environment.GetEnvironmentVariable("ProgramFiles(x86)") ?? Environment.GetEnvironmentVariable("ProgramFiles");
-            if (pf == null) return null;
-            foreach (string arch in new string[] { "amd64", "x86", "arm64" })
-            {
-                try
-                {
-                    string f = Path.Combine(pf, @"Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\" + arch + @"\Oscdimg\oscdimg.exe");
-                    if (File.Exists(f)) return f;
-                }
-                catch { }
-            }
-            return null;
-        }
+        public static string FindOscdimg() { return Util.OscdimgPath(); }
 
         /// <summary>Проверка плана до начала работы. null - всё в порядке.</summary>
         public static string Validate(IntegratePlan p)
@@ -109,8 +93,8 @@ namespace WinInstaller
             }
             if (p.AnyWim && !p.DryRun && Util.FindTool("dism.exe") == null) return "Не найден dism.exe.";
             if (p.IsIso && !p.FolderOnly && !p.DryRun && FindOscdimg() == null)
-                return "Не найден oscdimg.exe, нужный для сборки ISO. Положите его в папку tools рядом с программой (он входит в Windows ADK, компонент Deployment Tools) "
-                     + "или включите «Не собирать ISO».";
+                return "Не найден oscdimg.exe, нужный для сборки ISO: в этой сборке программы он не вшит (нужна сборка с assets\\oscdimg.exe). "
+                     + "Положите oscdimg.exe в папку tools рядом с программой (Windows ADK, Deployment Tools) или включите «Не собирать ISO».";
             return null;
         }
 
@@ -147,7 +131,7 @@ namespace WinInstaller
                     int copyW = p.AnyWim ? 30 : 45;
                     iso = new IsoMount();
                     string mErr;
-                    Progress(0, "Подключение ISO...");
+                    Progress(0, "Подключение ISO...", -1);
                     if (iso.Mount(p.Source, out mErr))
                     {
                         Log("ISO подключён как " + iso.Letter);
@@ -160,7 +144,7 @@ namespace WinInstaller
                         Log("Монтирование ISO не удалось (" + mErr + "), пробую 7-Zip");
                         string sz = Util.FindTool("7z.exe");
                         if (sz == null) { error = "Не удалось подключить ISO (" + mErr + ") и не найден 7z.exe (положите в папку tools рядом с программой)."; return false; }
-                        int rc = Exec(sz, "x -y -bsp1 -o\"" + isoDir + "\" \"" + p.Source + "\"", delegate(double v) { Progress((int)(v * copyW / 100), "Распаковка ISO: " + (int)v + "%"); });
+                        int rc = Exec(sz, "x -y -bsp1 -o\"" + isoDir + "\" \"" + p.Source + "\"", delegate(double v) { Progress(v * copyW / 100, "Распаковка ISO", v); });
                         if (rc != 0) { error = "7-Zip завершился с кодом " + rc; return false; }
                     }
                     ClearReadOnly(isoDir);
@@ -196,7 +180,7 @@ namespace WinInstaller
                         if (lbl.Length > 32) lbl = lbl.Substring(0, 32);
                         int bs = copyW + wimW;
                         string args = "-m -o -u2 -udfver102 -l\"" + lbl + "\" " + bd + " \"" + isoDir + "\" \"" + tmpIso + "\"";
-                        int rc = Exec(osc, args, delegate(double v) { Progress(bs + (int)(v * (99 - bs) / 100), "Сборка ISO: " + (int)v + "%"); });
+                        int rc = Exec(osc, args, delegate(double v) { Progress(bs + v * (99 - bs) / 100, "Сборка ISO", v); });
                         if (rc != 0) { error = "oscdimg завершился с кодом " + rc; return false; }
                         if (!File.Exists(tmpIso) || new FileInfo(tmpIso).Length < 100L * 1048576) { error = "oscdimg отработал, но ISO не создан или слишком мал."; return false; }
                         if (File.Exists(fullOut)) File.Delete(fullOut);
@@ -219,7 +203,7 @@ namespace WinInstaller
                     PatchWim(p, wimPath, dism, mnt, scratch, 30, 69, ref mounted);
                     Log("Готово: " + fullOut);
                 }
-                Progress(100, "Готово");
+                Progress(100, "Готово", -1);
                 return true;
             }
             catch (Exception ex) { error = ex.Message; return false; }
@@ -260,9 +244,9 @@ namespace WinInstaller
                 ImageInfo im = todo[i];
                 int b0 = baseP + span * i / todo.Count, w = Math.Max(1, span / todo.Count);
                 string tag = "Редакция " + im.Index + " (" + (i + 1) + " из " + todo.Count + ")";
-                Progress(b0, tag + ": подключение...");
+                Progress(b0, tag + ": подключение...", -1);
                 int rc = Exec(dism, "/Mount-Image /ImageFile:\"" + wim + "\" /Index:" + im.Index + " /MountDir:\"" + mnt + "\" /ScratchDir:\"" + scratch + "\"",
-                    delegate(double v) { Progress(b0 + (int)(v * w * 0.4 / 100), tag + ": подключение " + (int)v + "%"); });
+                    delegate(double v) { Progress(b0 + v * w * 0.4 / 100, tag + ": подключение", v); });
                 if (rc != 0) throw new Exception("dism /Mount-Image (редакция " + im.Index + ") завершился с кодом " + rc);
                 mounted = mnt;
                 if (!Directory.Exists(Path.Combine(mnt, "Windows"))) throw new Exception("После подключения в " + mnt + " нет папки Windows.");
@@ -292,7 +276,7 @@ namespace WinInstaller
                     Log("Файл -> WIM (индекс " + im.Index + "): " + SysprepDir + "\\" + Path.GetFileName(sf));
                 }
                 rc = Exec(dism, "/Unmount-Image /MountDir:\"" + mnt + "\" /Commit",
-                    delegate(double v) { Progress(b0 + (int)(w * 0.4) + (int)(v * w * 0.6 / 100), tag + ": сохранение " + (int)v + "%"); });
+                    delegate(double v) { Progress(b0 + w * 0.4 + v * w * 0.6 / 100, tag + ": сохранение", v); });
                 if (rc != 0) throw new Exception("dism /Unmount-Image /Commit (редакция " + im.Index + ") завершился с кодом " + rc);
                 mounted = null;
             }
@@ -356,7 +340,7 @@ namespace WinInstaller
             foreach (AnswerFile f in p.Files)
                 Log("[dry-run] " + f.Xml + " -> " + (f.ToIsoRoot ? "корень ISO (" + RootName + ")" : "") + (f.ToIsoRoot && f.ToWim ? " и " : "") + (f.ToWim ? "внутрь WIM (Windows\\Panther)" : ""));
             Log("[dry-run] результат: " + p.Out + (p.FolderOnly ? " (папка)" : ""));
-            Progress(100, "DRY-RUN завершён");
+            Progress(100, "DRY-RUN завершён", -1);
         }
 
         // ------------------------------------------------------------ файлы и процессы
@@ -375,7 +359,7 @@ namespace WinInstaller
             long total = 0, done = 0;
             foreach (string f in files) total += new FileInfo(f).Length;
             total = Math.Max(1, total);
-            int last = -1;
+            long last = -1;
             byte[] buf = new byte[4 << 20];
             foreach (string f in files)
             {
@@ -390,8 +374,8 @@ namespace WinInstaller
                     {
                         b.Write(buf, 0, n);
                         done += n;
-                        int pc = (int)(done * 100 / total);
-                        if (pc != last) { last = pc; Progress(baseP + pc * span / 100, "Копирование файлов ISO: " + pc + "%"); }
+                        long t = done * 1000 / total;                      // шаг 0,1 %
+                        if (t != last) { last = t; double pc = t / 10.0; Progress(baseP + pc * span / 100, "Копирование файлов ISO", pc); }
                     }
                 }
             }
@@ -401,7 +385,7 @@ namespace WinInstaller
         void CopyFile(string src, string dst, int baseP, int span, string what)
         {
             long total = Math.Max(1, new FileInfo(src).Length), done = 0;
-            int last = -1;
+            long last = -1;
             byte[] buf = new byte[4 << 20];
             using (FileStream a = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
             using (FileStream b = new FileStream(dst, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
@@ -411,8 +395,8 @@ namespace WinInstaller
                 {
                     b.Write(buf, 0, n);
                     done += n;
-                    int pc = (int)(done * 100 / total);
-                    if (pc != last) { last = pc; Progress(baseP + pc * span / 100, what + ": " + pc + "%"); }
+                    long t = done * 1000 / total;
+                    if (t != last) { last = t; double pc = t / 10.0; Progress(baseP + pc * span / 100, what, pc); }
                 }
             }
         }

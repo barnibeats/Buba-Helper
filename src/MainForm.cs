@@ -272,8 +272,70 @@ namespace WinInstaller
             });
         }
 
-        void SetStatus(string s) { UI(delegate { lblStatus.Text = s; }); Log(s); }
-        void SetProgress(int pct) { UI(delegate { progress.Value = Math.Max(0, Math.Min(100, pct)); }); }
+        void SetStatus(string s) { SetLabel(s); Log(s); }
+
+        // ---- плавный прогресс -------------------------------------------------------------------------------
+        // DISM и oscdimg сообщают процент редко и ступеньками. Реальные значения приходят в progTarget / stageTarget,
+        // а на экране полоса и процент (с десятыми долями) плавно догоняют их по таймеру, без рывков.
+        double progTarget, progShown;                 // общая полоса, 0..100
+        string stagePrefix;                           // текст этапа перед процентом; null - обычная строка без процента
+        double stageTarget, stageShown;               // процент текущего этапа
+        string stageText;
+        System.Windows.Forms.Timer progTimer;
+
+        void EnsureProgTimer()
+        {
+            if (progTimer != null) return;
+            progTimer = new System.Windows.Forms.Timer();
+            progTimer.Interval = 25;
+            progTimer.Tick += delegate { ProgTick(); };
+            progTimer.Start();
+        }
+
+        static double Ease(double shown, double target)
+        {
+            double d = target - shown;
+            if (Math.Abs(d) < 0.02) return target;
+            return shown + d * 0.18;
+        }
+
+        void ProgTick()
+        {
+            progShown = Ease(progShown, progTarget);
+            ((UiProgress)progress).Fraction = progShown;
+            if (stagePrefix != null)
+            {
+                stageShown = Ease(stageShown, stageTarget);
+                string t = stagePrefix + ": " + stageShown.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "%";
+                if (t != stageText) { stageText = t; lblStatus.Text = t; }
+            }
+        }
+
+        /// <summary>Строка статуса без процента (в журнал не пишется).</summary>
+        void SetLabel(string s) { UI(delegate { stagePrefix = null; stageText = null; lblStatus.Text = s; }); }
+
+        /// <summary>Общая полоса, 0..100 (дробное значение). Назад полоса не едет плавно, а прыгает: так бывает при начале нового действия.</summary>
+        void SetProgress(double pct)
+        {
+            UI(delegate
+            {
+                EnsureProgTimer();
+                progTarget = Math.Max(0, Math.Min(100, pct));
+                if (progTarget < progShown) progShown = progTarget;
+            });
+        }
+
+        /// <summary>Статус с процентом этапа: «префикс: 54.3%». Процент плавно догоняет реальный.</summary>
+        void SetStage(string prefix, double pct)
+        {
+            UI(delegate
+            {
+                EnsureProgTimer();
+                pct = Math.Max(0, Math.Min(100, pct));
+                if (stagePrefix != prefix || pct < stageShown) { stagePrefix = prefix; stageShown = pct; stageText = null; }
+                stageTarget = pct;
+            });
+        }
 
         void SetBusy(bool b)
         {

@@ -52,6 +52,24 @@ namespace WinInstaller
                 catch (Exception ex) { MessageBox.Show(this, "XML-файл повреждён: " + ex.Message, "XML"); return; }
                 p.Xml = xml;
             }
+            else
+            {
+                // Autounattend.xml в корне ISO здесь не сработает сам: образ ставится через DISM, Windows Setup не запускается.
+                // Если файл лежит в смонтированном ISO - предлагаем взять его (используются этапы specialize и oobeSystem).
+                string isoXml = (sourcePath != null && sourcePath.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(iso.Letter))
+                    ? iso.Letter + "\\Autounattend.xml" : null;
+                if (isoXml != null && File.Exists(isoXml))
+                {
+                    if (MessageBox.Show(this, "Поле «XML файл ответов» пусто, но в корне ISO есть Autounattend.xml.\n\n"
+                        + "Программа ставит образ через DISM, поэтому Windows сама его НЕ применит - без него при первом запуске Windows 11 потребует учётную запись Майкрософт.\n\n"
+                        + "Использовать этот файл?", "Файл ответов", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                    {
+                        string tmpX = Path.Combine(Path.GetTempPath(), "Buba-Helper_iso_Autounattend.xml");
+                        try { File.Copy(isoXml, tmpX, true); txtInstXml.Text = tmpX; p.Xml = tmpX; Log("Файл ответов взят из корня ISO: " + isoXml); }
+                        catch (Exception ex) { MessageBox.Show(this, "Не удалось скопировать " + isoXml + ": " + ex.Message, "XML"); return; }
+                    }
+                }
+            }
 
             string vols = d.Volumes.Count > 0 ? string.Join("\n    ", d.Volumes.ToArray()) : "(нет томов с буквами)";
             string msg;
@@ -61,6 +79,7 @@ namespace WinInstaller
                 PartItem pi = cmbPart.SelectedItem as PartItem;
                 if (pi == null) { MessageBox.Show(this, "Выберите раздел, в который ставить Windows.", "Раздел"); return; }
                 if (sourceLetters.Contains(pi.Letter)) { MessageBox.Show(this, "В этом разделе лежит образ - выберите другой.", "Раздел"); return; }
+                if (IsLiveVolume(pi.Letter)) { MessageBox.Show(this, "Этот раздел принадлежит запущенной системе или программе - его нельзя форматировать. Запустите Buba-Helper из WinPE.", "Раздел"); return; }
                 p.Gpt = d.Style == "GPT";
                 p.WinLetter = pi.Letter;
                 long psz = 0;
@@ -102,7 +121,8 @@ namespace WinInstaller
                     + "Редакция: " + cmbEdition.SelectedItem + "\n"
                     + "Разметка: " + (p.Gpt ? "GPT/UEFI" : "MBR/BIOS") + ",  Windows: " + (mb == 0 ? "весь диск" : mb + " МБ") + (p.Recovery ? " + Recovery " + RecMB + " МБ" : "") + (p.DataPart ? " + Data" : "") + "\n\n";
             }
-            msg += "XML: " + (p.Xml ?? "без XML") + "\n\n"
+            msg += "XML: " + (p.Xml ?? "БЕЗ XML - все экраны первого запуска (в т.ч. вход в учётную запись Майкрософт) останутся")
+                + (p.Xml != null ? XmlWarnings(p.Xml) : "") + "\n\n"
                 + (p.DryRun ? "[DRY-RUN - реально ничего не будет сделано]\n\n" : "") + "Продолжить?";
             if (skipConfirm) Log("Подтверждение пропущено (--yes).");
             else if (MessageBox.Show(this, msg, "Подтверждение", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
@@ -110,6 +130,67 @@ namespace WinInstaller
             SetWorking(true);
             Thread t = new Thread(delegate() { RunInstall(p); });
             t.IsBackground = true; t.Start();
+        }
+
+        // ------------------------------------------------------------ файл ответов: проверка и подстраховка OOBE
+
+        /// <summary>Какие этапы есть в файле ответов и просит ли он скрыть экраны учётной записи Майкрософт.</summary>
+        static void AnalyzeAnswerXml(string path, out bool hasPostPasses, out bool hideOnline, out string passes)
+        {
+            hasPostPasses = false; hideOnline = false; passes = "";
+            try
+            {
+                XmlDocument d = new XmlDocument(); d.Load(path);
+                List<string> ps = new List<string>();
+                foreach (XmlNode n in d.SelectNodes("//*[local-name()='settings']"))
+                {
+                    if (n.Attributes["pass"] == null) continue;
+                    string v = n.Attributes["pass"].Value;
+                    ps.Add(v);
+                    if (v == "specialize" || v == "oobeSystem") hasPostPasses = true;
+                }
+                passes = string.Join(", ", ps.ToArray());
+                foreach (XmlNode n in d.SelectNodes("//*[local-name()='HideOnlineAccountScreens']"))
+                    if (n.InnerText.Trim().Equals("true", StringComparison.OrdinalIgnoreCase)) hideOnline = true;
+            }
+            catch { }
+        }
+
+        static string XmlWarnings(string path)
+        {
+            bool post, hide; string passes;
+            AnalyzeAnswerXml(path, out post, out hide, out passes);
+            return post ? "" : "\n!!! В файле нет этапов specialize/oobeSystem - при установке через DISM он ничего не изменит.";
+        }
+
+        /// <summary>
+        /// Подстраховка для Windows 11: HideOnlineAccountScreens в файле ответов на новых сборках срабатывает не всегда,
+        /// поэтому в офлайн-реестр установленной системы дополнительно пишется OOBE\BypassNRO=1
+        /// (экран «Параметры входа» / вход без учётной записи Майкрософт). На Windows 10 безвредно.
+        /// </summary>
+        void ForceLocalAccountOobe(string W)
+        {
+            string reg = Util.FindTool("reg.exe") ?? "reg.exe";
+            string hive = W + "\\Windows\\System32\\config\\SOFTWARE";
+            const string key = "HKLM\\BUBA_OFFSOFT";
+            bool loaded = false;
+            try
+            {
+                if (RunProc(reg, "load " + key + " \"" + hive + "\"", null, null, false) != 0) { Log("ПРЕДУПРЕЖДЕНИЕ: не удалось загрузить куст SOFTWARE - подстраховка OOBE (BypassNRO) не записана."); return; }
+                loaded = true;
+                if (RunProc(reg, "add \"" + key + "\\Microsoft\\Windows\\CurrentVersion\\OOBE\" /v BypassNRO /t REG_DWORD /d 1 /f", null, null, false) == 0)
+                    Log("Подстраховка OOBE: BypassNRO=1 записан в офлайн-реестр.");
+                else Log("ПРЕДУПРЕЖДЕНИЕ: BypassNRO записать не удалось.");
+            }
+            catch (Exception ex) { Log("ПРЕДУПРЕЖДЕНИЕ: подстраховка OOBE не выполнена: " + ex.Message); }
+            finally
+            {
+                if (loaded)
+                {
+                    GC.Collect(); GC.WaitForPendingFinalizers();
+                    if (RunProc(reg, "unload " + key, null, null, false) != 0) { Thread.Sleep(1500); RunProc(reg, "unload " + key, null, null, false); }
+                }
+            }
         }
 
         // ------------------------------------------------------------ процессы
@@ -264,10 +345,10 @@ namespace WinInstaller
                         else
                         {
                             SetStatus("Проверка контрольной суммы образа (SHA-256)...");
-                            string got = Util.Sha256File(p.SourcePath, delegate(int pc)
+                            string got = Util.Sha256File(p.SourcePath, delegate(double pc)
                             {
                                 SetProgress(pc / 4);
-                                UI(delegate { lblStatus.Text = "Проверка SHA-256: " + pc + "%"; });
+                                SetStage("Проверка SHA-256", pc);
                             });
                             if (!string.Equals(got, em.Value, StringComparison.OrdinalIgnoreCase))
                             { Fail("Контрольная сумма образа не совпала - файл повреждён.\nОжидалось " + em.Value + "\nПолучено   " + got + "\nДиск не тронут."); return; }
@@ -378,8 +459,8 @@ namespace WinInstaller
                 rc = RunProc(dism, "/Apply-Image /ImageFile:\"" + p.ImageFile + "\" /Index:" + p.ImageIndex + " /ApplyDir:" + W + "\\ /ScratchDir:\"" + scratch + "\"",
                     delegate(double v)
                     {
-                        SetProgress(5 + (int)(v * 0.85));
-                        UI(delegate { lblStatus.Text = "Развёртывание образа: " + v.ToString("0.0") + "%"; });
+                        SetProgress(5 + v * 0.85);
+                        SetStage("Развёртывание образа", v);
                     }, null, false);
                 if (rc != 0) { Fail("dism /Apply-Image завершился с кодом " + rc); return; }
                 if (!p.DryRun && !File.Exists(W + "\\Windows\\System32\\config\\SYSTEM")) { Fail("Образ применён, но Windows\\System32\\config\\SYSTEM не найден"); return; }
@@ -396,6 +477,10 @@ namespace WinInstaller
                 // 3b. XML ответов
                 if (p.Xml != null)
                 {
+                    bool xPost, xHideOnline; string xPasses;
+                    AnalyzeAnswerXml(p.Xml, out xPost, out xHideOnline, out xPasses);
+                    Log("Файл ответов: " + p.Xml + " (этапы: " + (xPasses.Length > 0 ? xPasses : "не определены") + ")");
+                    if (!xPost) Log("ПРЕДУПРЕЖДЕНИЕ: в файле нет этапов specialize/oobeSystem - при установке через DISM он ничего не изменит.");
                     // в оба места: Panther\Unattend\Unattend.xml находит Windows, а Panther\unattend.xml читают
                     // скрипты из файла ответов (генератор autounattend извлекает из него свои .ps1)
                     string[] xdests = new string[] { W + "\\Windows\\Panther\\Unattend\\Unattend.xml", W + "\\Windows\\Panther\\unattend.xml" };
@@ -405,8 +490,13 @@ namespace WinInstaller
                         if (p.DryRun) continue;
                         Directory.CreateDirectory(Path.GetDirectoryName(xdest));
                         File.Copy(p.Xml, xdest, true);
+                        // файл должен реально лежать на диске, иначе Windows 11 молча покажет обычный OOBE
+                        if (!File.Exists(xdest) || new FileInfo(xdest).Length != new FileInfo(p.Xml).Length) { Fail("Файл ответов не скопирован: " + xdest); return; }
+                        Log("  проверено: " + xdest + " (" + new FileInfo(xdest).Length + " байт)");
                     }
+                    if (xHideOnline) ForceLocalAccountOobe(W);
                 }
+                else Log("ПРЕДУПРЕЖДЕНИЕ: файл ответов не выбран - первый запуск Windows пройдёт со всеми экранами OOBE (в т.ч. вход в аккаунт Майкрософт).");
 
                 // 3c. среда восстановления: Winre.wim из образа - в раздел восстановления и регистрация через reagentc
                 if (p.Recovery) SetupRecovery(p, W, recL);

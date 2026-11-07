@@ -26,7 +26,7 @@ namespace WinInstaller
         string intLoadedSrc;
         bool intLoading, intEsd, intIsWim, intAutoOut = true;
 
-        static readonly string[] IntDestIso = { "Не использовать", "В корень ISO как Autounattend.xml", "Внутрь WIM (Windows\\Panther\\Unattend)", "В корень ISO и внутрь WIM" };
+        static readonly string[] IntDestIso = { "Не использовать", "В корень ISO как Autounattend.xml (для загрузки с ISO; Buba-Helper его не применяет)","Внутрь WIM (Windows\\Panther\\Unattend)", "В корень ISO и внутрь WIM" };
         static readonly string[] IntDestWim = { "Не использовать", "Внутрь WIM (Windows\\Panther\\Unattend)" };
 
         void BuildIntegrateUi()
@@ -424,7 +424,7 @@ namespace WinInstaller
                 UI(delegate { lblStatus.ForeColor = Theme.Text; });
                 IsoIntegrator ig = new IsoIntegrator();
                 ig.Log = Log;
-                ig.Progress = delegate(int pc, string text) { SetProgress(pc); UI(delegate { lblStatus.Text = text; }); };
+                ig.Progress = delegate(double pc, string text, double stage) { SetProgress(pc); if (stage >= 0) SetStage(text, stage); else SetLabel(text); };
                 string err;
                 if (!ig.Run(p, out err)) { Fail(err); return; }
                 Beep(true);

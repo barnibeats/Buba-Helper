@@ -103,7 +103,7 @@ namespace WinInstaller
         }
 
         /// <summary>Скачивает ассет по API-адресу в файл; onPct получает проценты.</summary>
-        public static void Download(string api, string file, Action<int> onPct)
+        public static void Download(string api, string file, Action<double> onPct)
         {
             using (HttpClient c = NewClient("application/octet-stream"))
             {
@@ -116,11 +116,11 @@ namespace WinInstaller
                     using (FileStream fs = new FileStream(file, FileMode.Create, FileAccess.Write))
                     {
                         byte[] buf = new byte[256 * 1024];
-                        long done = 0; int n, last = -1;
+                        long done = 0, last = -1; int n;
                         while ((n = s.Read(buf, 0, buf.Length)) > 0)
                         {
                             fs.Write(buf, 0, n); done += n;
-                            if (total > 0 && onPct != null) { int p = (int)(done * 100 / total); if (p != last) { last = p; onPct(p); } }
+                            if (total > 0 && onPct != null) { long t = done * 1000 / total; if (t != last) { last = t; onPct(t / 10.0); } }
                         }
                     }
                 }
@@ -190,7 +190,7 @@ namespace WinInstaller
                 catch { inPlace = false; neu = Path.Combine(Path.GetTempPath(), "Buba-Helper-" + u.Tag.TrimStart('v') + ".exe"); }
 
                 SetStatus("Скачивание " + u.Tag + "...");
-                Updater.Download(u.ExeApi, neu, delegate(int p) { SetProgress(p); });
+                Updater.Download(u.ExeApi, neu, delegate(double p) { SetProgress(p); SetStage("Скачивание " + u.Tag, p); });
                 SetProgress(100);
 
                 if (u.ShaApi != null)

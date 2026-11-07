@@ -309,8 +309,8 @@ namespace WinInstaller
                     + " /Compress:" + c.Compress + " /CheckIntegrity /ScratchDir:\"" + scratch + "\"";
                 int rc = RunProc(dism, args, delegate(double p)
                 {
-                    SetProgress(2 + (int)(p * 0.97));
-                    UI(delegate { lblStatus.Text = "Захват образа: " + p.ToString("0.0") + "%"; });
+                    SetProgress(2 + p * 0.97);
+                    SetStage("Захват образа", p);
                 }, null, false);
                 if (rc != 0) { Fail("dism /Capture-Image завершился с кодом " + rc); return; }
 
@@ -326,10 +326,10 @@ namespace WinInstaller
                     if (c.Hash)
                     {
                         SetStatus("Расчёт SHA-256...");
-                        string hex = Util.Sha256File(c.Out, delegate(int pc)
+                        string hex = Util.Sha256File(c.Out, delegate(double pc)
                         {
                             SetProgress(pc);
-                            UI(delegate { lblStatus.Text = "Расчёт SHA-256: " + pc + "%"; });
+                            SetStage("Расчёт SHA-256", pc);
                         });
                         File.WriteAllText(c.Out + ".sha256", hex + " *" + Path.GetFileName(c.Out) + "\r\n", Encoding.ASCII);
                         Log("SHA-256: " + hex);

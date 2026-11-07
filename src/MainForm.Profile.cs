@@ -135,7 +135,7 @@ namespace WinInstaller
         char FindWindowsLetter(DiskInfo d)
         {
             foreach (char l in d.Letters)
-                if (!sourceLetters.Contains(l) && Directory.Exists(l + ":\\Windows\\System32")) return l;
+                if (!sourceLetters.Contains(l) && !IsLiveVolume(l) && Directory.Exists(l + ":\\Windows\\System32")) return l;
             return ' ';
         }
 

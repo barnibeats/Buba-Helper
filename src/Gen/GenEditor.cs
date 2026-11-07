@@ -597,7 +597,7 @@ namespace WinInstaller
         GRow Alert(RowCtx x, string text, Func<bool> vis = null)
         {
             GRow r = NewRow(x, false, vis);
-            Color bg = Theme.C(45, 37, 20);
+            Color bg = Theme.AlertBg;
             DPanel box = new DPanel();
             box.BackColor = bg;
             box.Paint += delegate(object s, PaintEventArgs e)
@@ -605,7 +605,7 @@ namespace WinInstaller
                 Theme.Smooth(e.Graphics);
                 using (SolidBrush br = new SolidBrush(Theme.Warn)) e.Graphics.FillRectangle(br, 0, 0, 3, box.Height);
             };
-            Label l = MakeLabel(text, hintFont, Theme.C(238, 205, 140), 16, 10, 100);
+            Label l = MakeLabel(text, hintFont, Theme.AlertText, 16, 10, 100);
             l.BackColor = bg;
             box.Controls.Add(l);
             r.Host.Controls.Add(box);

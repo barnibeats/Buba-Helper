@@ -816,7 +816,7 @@ namespace WinInstaller
             SetStatus("Копирование системы " + W + " в " + wim + " - долго, не выключайте ПК...");
             SetProgress(3);
             int rc = RunProc(dism, "/Capture-Image /ImageFile:\"" + wim + "\" /CaptureDir:" + W + "\\ /Name:\"Windows (перенос разделов)\" /Compress:fast /CheckIntegrity /ScratchDir:\"" + wimDir + "\"",
-                delegate(double v) { SetProgress(3 + (int)(v * 0.40)); UI(delegate { lblStatus.Text = "Копирование системы в WIM: " + v.ToString("0") + "%"; }); }, null, false);
+                delegate(double v) { SetProgress(3 + v * 0.40); SetStage("Копирование системы в WIM", v); }, null, false);
             if (rc != 0) { dropTemp(); Fail("dism /Capture-Image завершился с кодом " + rc + ". Ничего не изменено."); return false; }
             long wimSize = 0;
             if (!r.DryRun)
@@ -873,7 +873,7 @@ namespace WinInstaller
             // 6. возвращаем систему
             SetStatus("Развёртывание системы из копии на " + W + " - долго, не выключайте ПК...");
             rc = RunProc(dism, "/Apply-Image /ImageFile:\"" + wim + "\" /Index:1 /ApplyDir:" + W + "\\ /ScratchDir:\"" + wimDir + "\"",
-                delegate(double v) { SetProgress(50 + (int)(v * 0.35)); UI(delegate { lblStatus.Text = "Развёртывание системы: " + v.ToString("0") + "%"; }); }, null, false);
+                delegate(double v) { SetProgress(50 + v * 0.35); SetStage("Развёртывание системы", v); }, null, false);
             if (rc != 0) { Fail("dism /Apply-Image завершился с кодом " + rc + "." + recover); return false; }
             if (!r.DryRun && !File.Exists(W + "\\Windows\\System32\\config\\SYSTEM"))
             { Fail("Система развёрнута, но Windows\\System32\\config\\SYSTEM не найден." + recover); return false; }

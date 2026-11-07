@@ -292,7 +292,7 @@ namespace WinInstaller
 
             txtLog = new TextBox();
             txtLog.Multiline = true; txtLog.ReadOnly = true; txtLog.ScrollBars = ScrollBars.Vertical; txtLog.BorderStyle = BorderStyle.None;
-            txtLog.BackColor = Theme.Card; txtLog.ForeColor = Theme.C(176, 186, 206); txtLog.Font = new Font("Consolas", 9f);
+            txtLog.BackColor = Theme.Card; txtLog.ForeColor = Theme.LogText; txtLog.Font = new Font("Consolas", 9f);
             txtLog.Dock = DockStyle.Fill;
             Dark.Scroll(txtLog);
             pnlLog.Controls.Add(txtLog);

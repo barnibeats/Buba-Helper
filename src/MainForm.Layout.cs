@@ -87,7 +87,7 @@ namespace WinInstaller
             int pick = -1;
             foreach (char l in d.Letters)
             {
-                if (sourceLetters.Contains(l)) continue;
+                if (sourceLetters.Contains(l) || IsLiveVolume(l)) continue;
                 string t = l + ":";
                 try
                 {
