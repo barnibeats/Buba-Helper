@@ -3,6 +3,6 @@ using System.Reflection;
 
 [assembly: AssemblyTitle("Buba-Helper")]
 [assembly: AssemblyProduct("Buba-Helper")]
-[assembly: AssemblyVersion("1.5.2.0")]
-[assembly: AssemblyFileVersion("1.5.2.0")]
-[assembly: AssemblyInformationalVersion("1.5.2")]
+[assembly: AssemblyVersion("1.5.3.0")]
+[assembly: AssemblyFileVersion("1.5.3.0")]
+[assembly: AssemblyInformationalVersion("1.5.3")]

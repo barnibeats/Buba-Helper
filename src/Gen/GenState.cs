@@ -248,6 +248,18 @@ namespace WinInstaller
             strip(r.O("install")); strip(r.O("act"));
             JObj res = (JObj)Coerce(Defaults(), r, "", P);
             if (res.O("autologon").I("user") >= res.Objs("users").Count) res.O("autologon")["user"] = 0;   // -1 = встроенный администратор
+            // взаимоисключающие твики: остаётся самый мягкий из включённых (см. Cat.ExclGroups)
+            JObj tw = res.O("tweaks");
+            foreach (string[] grp in Cat.ExclGroups)
+            {
+                string keep = null;
+                foreach (string id in grp)
+                {
+                    if (!tw.B(id)) continue;
+                    if (keep == null) keep = id;
+                    else { tw[id] = false; P.Add("конфликт твиков: «" + id + "» выключен, оставлен «" + keep + "» (взаимоисключающие)"); }
+                }
+            }
             return res;
         }
     }

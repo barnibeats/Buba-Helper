@@ -369,14 +369,31 @@ namespace WinInstaller
                 GCard c = AddCard(p, grp.Name, null);
                 RowCtx x = c.Ctx;
                 Buttons(x, new string[] { "Все", "Сбросить" }, new Action[] {
-                    delegate { foreach (Tw it in grp.Items) if (Cat.OsOk(it, Os)) St.O("tweaks")[it.Id] = true; LoadAll(); },
+                    delegate { foreach (Tw it in grp.Items) if (Cat.OsOk(it, Os) && Cat.ExclPartners(it.Id).Length == 0) St.O("tweaks")[it.Id] = true; LoadAll(); },   // «Все» не включает взаимоисключающие
                     delegate { foreach (Tw it in grp.Items) St.O("tweaks")[it.Id] = false; LoadAll(); } }, null, 90);
                 foreach (Tw t in grp.Items)
                 {
                     Tw it = t;
                     string tags = (it.Warn.Length > 0 ? "   [рискованно]" : it.Rec ? "   [рекомендуется]" : "") + (it.Os.Length > 0 ? "   [только Windows " + it.Os + "]" : "");
-                    GRow r = Chk(x, BMap("tweaks", it.Id, "tw:" + it.Id), it.Label, it.Hint.Length > 0 ? it.Hint : null, false, delegate() { return Cat.OsOk(it, Os); }, it.Warn.Length > 0 ? it.Warn : null, tags);
+                    string[] partners = Cat.ExclPartners(it.Id);
+                    string hint = it.Hint.Length > 0 ? it.Hint : null;
+                    if (partners.Length > 0)
+                    {
+                        List<string> pn = new List<string>();
+                        foreach (string pid in partners) { Tw pt; if (Cat.TwIndex.TryGetValue(pid, out pt)) pn.Add("«" + pt.Label + "»"); }
+                        hint = (hint == null ? "" : hint + " ") + "Взаимоисключается с: " + string.Join("; ", pn.ToArray()) + " (при включении они снимаются).";
+                    }
+                    GRow r = Chk(x, BMap("tweaks", it.Id, "tw:" + it.Id), it.Label, hint, false, delegate() { return Cat.OsOk(it, Os); }, it.Warn.Length > 0 ? it.Warn : null, tags);
                     r.Tag = it;
+                    UiCheck ucb = partners.Length > 0 && r.Host.Controls.Count > 0 ? r.Host.Controls[0] as UiCheck : null;
+                    if (ucb != null)
+                        ucb.CheckedChanged += delegate
+                        {
+                            if (loading || !ucb.Checked) return;
+                            JObj twst = St.O("tweaks");
+                            foreach (string o in partners) twst[o] = false;
+                            LoadAll();
+                        };
                 }
             }
             GCard cf = AddCard(p, "Компоненты Windows (включаются при первом входе)", null);

@@ -158,6 +158,15 @@ Stop-Transcript | Out-Null";
             t.Special = "pcfolders";
             g.Items.Add(t);
 
+            // Windows 11: удаление приложений убирает сами программы, но закреплённые ярлыки в «Пуске» остаются (Xbox, Пасьянс, LinkedIn...).
+            // LayoutModification.json в профиле Default с пустым pinnedList применяется при первом входе нового пользователя.
+            t = Mk("clearstartpins", "Очистить закреплённые значки меню «Пуск» (Windows 11)",
+                "Кладёт LayoutModification.json с пустым списком закреплённых в профиль Default: у новых пользователей в «Пуске» нет закреплённых ярлыков. Приложения этот пункт не удаляет - для этого есть страница «Удалить приложения». Не проверялось на реальной системе.", "11",
+                "$lm = 'C:\\Users\\Default\\AppData\\Local\\Microsoft\\Windows\\Shell'",
+                "New-Item -ItemType Directory -Force $lm | Out-Null",
+                "[IO.File]::WriteAllText(\"$lm\\LayoutModification.json\", '{\"pinnedList\":[]}', (New-Object Text.UTF8Encoding($false)))");
+            g.Items.Add(t);
+
             foreach (Tw it in g.Items) Cat.TwIndex[it.Id] = it;
             Cat.Tweaks.Add(g);
         }

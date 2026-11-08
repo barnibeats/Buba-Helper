@@ -123,6 +123,23 @@ namespace WinInstaller
             return r;
         }
 
+        /// <summary>
+        /// Взаимоисключающие твики: из группы может быть включён только один. Порядок внутри группы - приоритет при загрузке готового файла
+        /// настроек, где включены сразу несколько (первый - самый мягкий). В окне включение одного снимает остальные.
+        /// </summary>
+        public static readonly string[][] ExclGroups = new string[][] {
+            new string[] { "notifyupdate", "noautoupdate", "wusvc" },   // три уровня управления обновлениями: только уведомлять / без автоустановки / службы отключены
+            new string[] { "uacquiet", "uacoff" }                       // UAC: без запроса у администраторов / выключен целиком
+        };
+
+        /// <summary>Твики, с которыми id взаимоисключается (пусто - конфликтов нет).</summary>
+        public static string[] ExclPartners(string id)
+        {
+            foreach (string[] g in ExclGroups)
+                if (Array.IndexOf(g, id) >= 0) { List<string> r = new List<string>(g); r.Remove(id); return r.ToArray(); }
+            return new string[0];
+        }
+
         public static bool OsOk(Tw t, string os) { return t.Os.Length == 0 || t.Os == os; }
         public static bool BloatOk(BloatItem b, string os) { return b.Os.Length == 0 || b.Os == os; }
         public static bool Has(string[] arr, string v) { return Array.IndexOf(arr, v) >= 0; }
