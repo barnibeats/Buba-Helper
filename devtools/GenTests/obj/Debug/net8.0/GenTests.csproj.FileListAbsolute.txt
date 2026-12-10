@@ -1,0 +1,15 @@
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\bin\Debug\net8.0\GenTests.exe
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\bin\Debug\net8.0\GenTests.deps.json
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\bin\Debug\net8.0\GenTests.runtimeconfig.json
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\bin\Debug\net8.0\GenTests.dll
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\bin\Debug\net8.0\GenTests.pdb
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\obj\Debug\net8.0\GenTests.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\obj\Debug\net8.0\GenTests.AssemblyInfoInputs.cache
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\obj\Debug\net8.0\GenTests.AssemblyInfo.cs
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\obj\Debug\net8.0\GenTests.csproj.CoreCompileInputs.cache
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\obj\Debug\net8.0\GenTests.sourcelink.json
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\obj\Debug\net8.0\GenTests.dll
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\obj\Debug\net8.0\refint\GenTests.dll
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\obj\Debug\net8.0\GenTests.pdb
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\obj\Debug\net8.0\GenTests.genruntimeconfig.cache
+C:\Users\Администратор\Desktop\Buba-Helper\devtools\GenTests\obj\Debug\net8.0\ref\GenTests.dll

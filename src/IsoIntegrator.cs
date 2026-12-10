@@ -119,7 +119,7 @@ namespace WinInstaller
                 string scratch = Path.Combine(work, "scratch"), mnt = Path.Combine(work, "mnt");
                 Directory.CreateDirectory(scratch); Directory.CreateDirectory(mnt);
 
-                string wimPath, label = p.Label, tmpIso = null, isoDir = null;
+                string wimPath, label = p.Label, isoDir = null;
                 int wimW = 0;   // доля прогресса на изменение WIM
                 if (p.IsIso)
                 {
@@ -172,20 +172,18 @@ namespace WinInstaller
                     if (build)
                     {
                         string osc = FindOscdimg();
-                        tmpIso = fullOut + ".tmp";
-                        if (File.Exists(tmpIso)) File.Delete(tmpIso);
+                        // образ собирается в рабочей папке: имя результата может быть с кириллицей (см. OscdimgArgs)
+                        string tmpIso = Path.Combine(work, "out.iso");
                         Directory.CreateDirectory(Path.GetDirectoryName(fullOut));
-                        string bd = BootData(isoDir, p.NoPrompt);
                         string lbl = (label ?? "WINDOWS").Replace("\"", "");
                         if (lbl.Length > 32) lbl = lbl.Substring(0, 32);
                         int bs = copyW + wimW;
-                        string args = "-m -o -u2 -udfver102 -l\"" + lbl + "\" " + bd + " \"" + isoDir + "\" \"" + tmpIso + "\"";
-                        int rc = Exec(osc, args, delegate(double v) { Progress(bs + v * (99 - bs) / 100, "Сборка ISO", v); });
+                        string args = OscdimgArgs.Build(work, isoDir, lbl, p.NoPrompt, tmpIso);
+                        int rc = Exec(osc, args, delegate(double v) { Progress(bs + v * (99 - bs) / 100, "Сборка ISO", v); }, work);
                         if (rc != 0) { error = "oscdimg завершился с кодом " + rc; return false; }
                         if (!File.Exists(tmpIso) || new FileInfo(tmpIso).Length < 100L * 1048576) { error = "oscdimg отработал, но ISO не создан или слишком мал."; return false; }
                         if (File.Exists(fullOut)) File.Delete(fullOut);
                         File.Move(tmpIso, fullOut);
-                        tmpIso = null;
                         Verify(fullOut, p);
                         Log("Готово: " + fullOut + " (" + Util.FmtSize(new FileInfo(fullOut).Length) + ")");
                     }
@@ -221,10 +219,6 @@ namespace WinInstaller
                     if (work != null && Directory.Exists(work)) Directory.Delete(work, true);
                 }
                 catch (Exception ex) { Log("Рабочая папка не удалена (" + work + "): " + ex.Message); }
-                if (error != null)
-                {
-                    try { string t = Path.GetFullPath(p.Out) + ".tmp"; if (File.Exists(t)) File.Delete(t); } catch { }
-                }
             }
         }
 
@@ -284,19 +278,6 @@ namespace WinInstaller
 
         // ------------------------------------------------------------ ISO
 
-        static string BootData(string isoDir, bool noPrompt)
-        {
-            string bios = Path.Combine(isoDir, @"boot\etfsboot.com");
-            string efiDir = Path.Combine(isoDir, @"efi\microsoft\boot");
-            string efi = Path.Combine(efiDir, noPrompt ? "efisys_noprompt.bin" : "efisys.bin");
-            if (!File.Exists(efi)) efi = Path.Combine(efiDir, "efisys.bin");
-            bool hasBios = File.Exists(bios), hasEfi = File.Exists(efi);
-            if (hasBios && hasEfi) return "-bootdata:2#p0,e,b\"" + bios + "\"#pEF,e,b\"" + efi + "\"";
-            if (hasBios) return "-b\"" + bios + "\"";
-            if (hasEfi) return "-bootdata:1#pEF,e,b\"" + efi + "\"";
-            throw new Exception("В образе нет загрузочных файлов (boot\\etfsboot.com, efi\\microsoft\\boot\\efisys.bin) - это не загрузочный ISO Windows.");
-        }
-
         void Verify(string iso, IntegratePlan p)
         {
             if (!p.AnyRoot) return;
@@ -322,8 +303,9 @@ namespace WinInstaller
                 if (p.FolderOnly) needWork = 512L * 1048576;
                 bool same = string.Equals(wr, orr, StringComparison.OrdinalIgnoreCase);
                 long freeW = new DriveInfo(wr).AvailableFreeSpace;
-                if (same ? freeW < needWork + needOut : freeW < needWork)
-                    return "Мало места на " + wr + ": свободно " + Util.FmtSize(freeW) + ", нужно около " + Util.FmtSize(same ? needWork + needOut : needWork) + ". Укажите другую рабочую папку.";
+                // готовый образ сначала собирается в рабочей папке, а потом переносится в результат
+                if (freeW < needWork + needOut)
+                    return "Мало места на " + wr + ": свободно " + Util.FmtSize(freeW) + ", нужно около " + Util.FmtSize(needWork + needOut) + ". Укажите другую рабочую папку.";
                 if (!same && needOut > 0 && orr != null && !orr.StartsWith("\\\\"))
                 {
                     long freeO = new DriveInfo(orr).AvailableFreeSpace;
@@ -402,11 +384,12 @@ namespace WinInstaller
         }
 
         /// <summary>Запускает процесс; проценты из вывода (dism, oscdimg, 7z) уходят в onPercent, остальное - в журнал.</summary>
-        int Exec(string exe, string args, Action<double> onPercent)
+        int Exec(string exe, string args, Action<double> onPercent, string workDir = null)
         {
             Log("> " + Path.GetFileName(exe) + " " + args);
             ProcessStartInfo psi = new ProcessStartInfo(exe, args);
             psi.UseShellExecute = false; psi.CreateNoWindow = true;
+            if (workDir != null) psi.WorkingDirectory = workDir;
             psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
             Encoding enc = OemEnc.Get();
             psi.StandardOutputEncoding = enc; psi.StandardErrorEncoding = enc;

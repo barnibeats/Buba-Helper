@@ -1,0 +1,32 @@
+﻿14:21:15  Buba-Helper 1.6.0 запущен. Режим прошивки: UEFI
+14:21:15  Поиск образов: найдено 8
+14:21:16  Установлена последняя версия (1.6.0).
+14:30:19  Файл ответов из генератора выбран для интеграции в ISO/WIM: C:\Users\Администратор\AppData\Local\Temp\Buba-Helper\autounattend.xml
+14:31:02  Файл ответов из генератора выбран для интеграции в ISO/WIM: C:\Users\Администратор\AppData\Local\Temp\Buba-Helper\autounattend.xml
+14:31:24  Файл ответов из генератора выбран для интеграции в ISO/WIM: C:\Users\Администратор\AppData\Local\Temp\Buba-Helper\autounattend.xml
+14:33:43  Интеграция: источник C:\Users\Администратор\Downloads\ru-ru_windows_10_enterprise_ltsc_2021_x64_dvd_5044a1e7.iso, редакций: 1
+15:18:25  Buba-Helper 1.6.0 запущен. Режим прошивки: UEFI
+15:18:25  Поиск образов: найдено 9
+15:18:26  Установлена последняя версия (1.6.0).
+15:21:19  Файл ответов из генератора выбран для интеграции в ISO/WIM: C:\Users\Администратор\AppData\Local\Temp\Buba-Helper\autounattend.xml
+15:22:29  Интеграция: источник C:\Users\Администратор\Downloads\ru-ru_windows_10_enterprise_ltsc_2021_x64_dvd_5044a1e7.iso, редакций: 1
+15:22:42  ISO подключён как G:
+15:23:10  Скопировано файлов: 904 (4.4 ГБ)
+15:23:10  Файл ответов -> корень ISO: C:\Users\Администратор\Desktop\uto\autounattend-bundle\_buba_work_20261210_152241\iso\Autounattend.xml
+15:23:10  > oscdimg.exe -m -o -u2 -udfver102 -l"CES_X64FREV_RU-RU_DV9" -bootdata:2#p0,e,b"iso\boot\etfsboot.com"#pEF,e,b"iso\efi\microsoft\boot\efisys_noprompt.bin" "iso" "out.iso"
+15:23:10    OSCDIMG 2.56 CD-ROM and DVD-ROM Premastering Utility
+15:23:10    Copyright (C) Microsoft, 1993-2012. All rights reserved.
+15:23:10    Licensed only for producing Microsoft authorized content.
+15:23:10    Scanning source tree
+15:23:10    Scanning source tree complete (905 files in 86 directories)
+15:23:10    Computing directory information
+15:23:10    Computing directory information complete
+15:23:10    Image file is 4774133760 bytes (before optimization)
+15:23:10    Writing 905 files in 86 directories to out.iso
+15:23:22    Storage optimization saved 24 files, 14176256 bytes (1% of image)
+15:23:22    After optimization, image file is 4762017792 bytes
+15:23:22    Space saved because of embedding, sparseness or optimization = 14176256
+15:23:22    Done.
+15:23:27  Проверка: Autounattend.xml на месте.
+15:23:27  Готово: C:\Users\Администратор\Desktop\uto\autounattend-bundle\win_10_enterprise_custom.iso (4.4 ГБ)
+15:23:28  ГОТОВО. C:\Users\Администратор\Desktop\uto\autounattend-bundle\win_10_enterprise_custom.iso

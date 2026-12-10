@@ -39,11 +39,38 @@ namespace WinInstaller
             return false;
         }
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+
+        /// <summary>
+        /// Переключение раскладки: Windows присылает полю ввода сообщения с кодом языка (настоящая раскладка не меняется).
+        /// В режиме «только инвариантная культура» WinForms падал на любом языке.
+        /// </summary>
+        static void CheckLanguageSwitch(StringBuilder rep, ref int errors)
+        {
+            const int Request = 0x0050, Change = 0x0051;   // WM_INPUTLANGCHANGEREQUEST, WM_INPUTLANGCHANGE
+            Exception failed = null;
+            System.Threading.ThreadExceptionEventHandler catcher = delegate(object s, System.Threading.ThreadExceptionEventArgs e) { failed = e.Exception; };
+            Application.ThreadException += catcher;
+            using (TextBox box = new TextBox())
+            {
+                foreach (int layout in new int[] { 0x04090409, 0x04190419, 0x04220422 })   // английская, русская, украинская
+                {
+                    failed = null;
+                    SendMessage(box.Handle, Request, IntPtr.Zero, (IntPtr)layout);
+                    SendMessage(box.Handle, Change, (IntPtr)204, (IntPtr)layout);
+                    if (failed != null) { errors++; rep.AppendLine("ИСКЛЮЧЕНИЕ при переключении раскладки " + layout.ToString("X8") + "\n" + failed.Message); }
+                }
+            }
+            Application.ThreadException -= catcher;
+        }
+
         public string SelfTest(int ops, int seed)
         {
             Random rnd = new Random(seed);
             StringBuilder rep = new StringBuilder();
             int errors = 0, done = 0;
+            CheckLanguageSwitch(rep, ref errors);
             for (int i = 0; i < ops && errors < 10; i++)
             {
                 Go(rnd.Next(pages.Count));

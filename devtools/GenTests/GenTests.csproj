@@ -6,12 +6,16 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <InvariantGlobalization>false</InvariantGlobalization>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <RollForward>Major</RollForward>
   </PropertyGroup>
   <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Globalization.UseNls" Value="true" Trim="true" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="*.cs" />
+    <Compile Include="..\..\src\OscdimgArgs.cs" />
     <Compile Include="..\..\src\Gen\*.cs" Exclude="..\..\src\Gen\GenEditor*.cs" />
     <EmbeddedResource Include="..\..\src\Gen\gendata.json" LogicalName="WinInstaller.gendata.json" />
   </ItemGroup>

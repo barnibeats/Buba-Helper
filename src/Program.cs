@@ -2,6 +2,7 @@
 // Сборка: build.cmd (нужен только csc.exe из .NET Framework 4, C# 5).
 // Ключ --dry-run: ничего не выполняет, только пишет команды в лог.
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -28,6 +29,9 @@ namespace WinInstaller
         [STAThread]
         static void Main(string[] args)
         {
+            // Форматы чисел и дат всегда нейтральные, на любой Windows (разбор вывода diskpart и dism, генератор XML).
+            CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
             System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
             if (args.Length > 0 && args[0].ToLowerInvariant() == "--gen") { Environment.Exit(GenCli.Run(args)); return; }   // генератор XML без окна
             if (args.Length > 0 && args[0].ToLowerInvariant() == "--integrate") { Environment.Exit(IntegrateCli.Run(args)); return; }   // файлы ответов в ISO/WIM без окна

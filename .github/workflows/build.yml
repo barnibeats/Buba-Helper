@@ -12,6 +12,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # bin и obj лежат в репозитории: без удаления сборка может взять из них старые файлы вместо исходников
+      - name: Remove committed build output
+        shell: pwsh
+        run: Remove-Item bin, obj, devtools/GenTests/bin, devtools/GenTests/obj -Recurse -Force -ErrorAction SilentlyContinue
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x

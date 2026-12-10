@@ -14,12 +14,18 @@
     <NoWarn>$(NoWarn);CS8981;SYSLIB0003;WFO5001;CA1416</NoWarn>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Не InvariantGlobalization: в этом режиме WinForms падает при переключении раскладки в поле ввода (не может получить
+         язык по коду). Форматы чисел и дат остаются нейтральными (см. Program.Main), строки сравниваются средствами
+         Windows (NLS), поэтому ICU не нужен - в WinPE его нет. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Globalization.UseNls" Value="true" Trim="true" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
     <EmbeddedResource Include="src\Gen\gendata.json" LogicalName="WinInstaller.gendata.json" />
