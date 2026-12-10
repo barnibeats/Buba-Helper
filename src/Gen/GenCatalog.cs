@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 namespace WinInstaller
 {
     class Ed { public string Name, Key; public string[] Os; }
-    class BloatItem { public string Id, Label, Os = ""; }
+    class BloatItem { public string Id, Label, Os = ""; public bool Extra; }
     class Pkg { public string Id, Name, Winget, Choco; }
     class Tw
     {
@@ -24,6 +24,7 @@ namespace WinInstaller
         public string[] RunAtLogon = new string[0];     // скрипты из Files, запускаемые без окна при каждом входе
         public Dictionary<string, string> Files = new Dictionary<string, string>();   // имя файла → содержимое (кладётся в C:\Windows\Setup\Scripts)
         public string Special;                          // особая обработка в Generator.cs
+        public string LogonFile, LogonBody;             // скрипт, выполняемый один раз при первом входе
     }
     class TwGroup { public string Name; public List<Tw> Items = new List<Tw>(); }
     class PresetInfo { public string Id, Title, Desc; }

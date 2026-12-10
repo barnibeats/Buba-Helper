@@ -21,6 +21,7 @@ namespace WinInstaller
         public static JObj DefaultTask() { return J("name", "", "program", "", "args", "", "workdir", "", "trigger", "logon", "time", "03:00", "days", L("Monday"), "n", 15, "runAs", "system", "user", "", "pass", "", "highest", true, "runNow", false,
             "folder", "", "limit", 0, "restart", false, "ignoreNew", false, "needExe", false); }
         public static JObj DefaultCmd() { return J("desc", "", "phase", "firstlogon", "kind", "ps", "body", ""); }
+        public static JObj DefaultXmlPart() { return J("pass", "specialize", "component", "Microsoft-Windows-Shell-Setup", "xml", ""); }
         public static JObj DefaultUser() { return J("name", "", "display", "", "pass", "", "group", "Administrators", "desc", "", "neverExp", true, "hidden", false); }
         public static JObj DefaultReg() { return J("key", "HKLM\\SOFTWARE\\", "name", "", "type", "REG_DWORD", "data", ""); }
 
@@ -34,22 +35,33 @@ namespace WinInstaller
                     "cleanup", true, "clearEvt", true, "services", "", "after", "shutdown", "preScript", ""),
                 "aclPaths", "",
                 "arch", "amd64",
-                "locale", J("ui", "ru-RU", "user", "ru-RU", "system", "ru-RU", "kbd", L("0409:00000409", "0419:00000419"), "kbdDefault", "0409:00000409", "tz", "Russian Standard Time"),
+                "locale", J("ui", "ru-RU", "user", "ru-RU", "system", "ru-RU", "kbd", L("0409:00000409", "0419:00000419"), "kbdDefault", "0409:00000409", "tz", "Russian Standard Time", "geo", ""),
                 "install", J("editionMode", "generic", "edition", "Pro", "key", "", "index", 1,
                     "bypass", J("tpm", false, "sb", false, "ram", false, "cpu", false, "storage", false),
                     "diskMode", "uefi", "diskId", 0, "recovery", true, "recoverySize", 1000, "efiSize", 300,
-                    "winSize", 0, "dataPart", false, "dataLabel", "Data", "dataLetter", "D", "dataDisk", false, "dataDiskId", 1, "dataDiskLetter", "E"),
+                    "winSize", 0, "dataPart", false, "dataLabel", "Data", "dataLetter", "D", "dataDisk", false, "dataDiskId", 1, "dataDiskLetter", "E",
+                    "check", J("on", false, "confirm", false, "notUsb", true, "empty", false, "minGb", 0, "maxGb", 0),
+                    "imageName", "", "compact", false, "noWinRE", false, "diskpart", "", "targetPart", 3, "configSet", false,
+                    "alsoAmd64", false, "alsoX86", false, "alsoArm64", false),
                 "sys", J("name", "", "owner", "", "org", "", "netMode", "workgroup", "workgroup", "WORKGROUP", "domain", "", "domUser", "", "domPass", "", "domOU", "",
                     "hideEula", true, "hideOEM", true, "hideOnline", true, "hideWireless", true, "express", true, "netLoc", "Work", "reboot", false,
-                    "wifiOn", false, "ssid", "", "wifiPass", "", "wifiAuth", "WPA2PSK"),
+                    "wifiOn", false, "ssid", "", "wifiPass", "", "wifiAuth", "WPA2PSK",
+                    "cleanSecrets", false, "noNet", false, "expressAll", false, "narrator", false, "hidePs", false,
+                    "nameMode", "fixed", "namePrefix", "PC", "nameScript", "", "wifiHidden", false, "wifiXml", "", "restartExplorer", false),
+                "oem", J("maker", "", "model", "", "url", "", "phone", "", "hours", "", "logo", ""),
+                "vm", J("vbox", false, "vmware", false, "virtio", false, "parallels", false),
+                "applocker", "",
                 "users", L(u),
                 "autologon", J("on", false, "user", 0, "count", 1, "always", false),
                 "admin", J("enable", false, "pass", "", "hide", false),
                 "obfuscate", false,
+                "paging", J("mode", "auto", "min", 4096, "max", 8192),
+                "policy", J("pwdDays", 0, "lockCustom", false, "lockTries", 10, "lockWindow", 10, "lockTime", 10),
                 "remote", J("rdp", false, "rdpPort", 3389, "nla", true, "winrm", false, "ping", false, "fps", false, "discovery", false),
                 "net", J("static", false, "ip", "", "prefix", 24, "gw", "", "dns1", "", "dns2", "", "ntp", ""),
                 "act", J("mode", "none", "edition", "auto", "key", "", "kmsHost", "", "kmsPort", 1688, "custom", false),
                 "def", J("mode", "keep", "exclPaths", "", "exclExt", "", "exclProc", ""),
+                "ui", UiDefaults(),
                 "tweaks", J("fileext", true, "hidden", false, "thispc", true, "pwdexp", true, "nolockout", true),
                 "bloat", J(),
                 "apps", J("mgr", "winget", "pkgs", J(), "custom", ""),
@@ -58,14 +70,29 @@ namespace WinInstaller
                 "lnk", J("dir", "", "map", "", "desktop", ""),
                 "regs", L(),
                 "cmds", L(),
+                "xmlparts", L(),
                 "tasks", L());
+        }
+
+        static JObj UiDefaults()
+        {
+            JObj fx = new JObj(), icons = new JObj(), folders = new JObj();
+            foreach (string[] e in GenExtras.Effects) fx[e[0]] = true;
+            foreach (string[] d in GenExtras.DeskIcons) icons[d[0]] = false;
+            foreach (string[] f in GenExtras.StartFolders) folders[f[0]] = false;
+            return J("search", "default", "pins", "default", "pinsXml", "", "startPins", "default", "startJson", "", "tiles", "default", "tilesXml", "",
+                "effects", "default", "fx", fx, "icons", "default", "iconSet", icons, "folders", "default", "folderSet", folders,
+                "colors", false, "themeSystem", "dark", "themeApps", "light", "accent", "#0078D4", "accentStart", false, "accentTitle", false, "transparency", true,
+                "wallColor", "", "lockImage", "",
+                "keys", false, "capsOn", false, "numOn", true, "scrollOn", false, "capsIgnore", false, "numIgnore", false, "scrollIgnore", false,
+                "sticky", false, "stickyHotkey", false, "stickySound", false, "stickyIndicator", false, "stickyFeedback", false, "stickyTristate", false, "stickyTwoKeys", false);
         }
 
         // ------------------------------------------------------------ допустимые значения
 
         static readonly Dictionary<string, List<string>> Enums = BuildEnums();
         static readonly Dictionary<string, int[]> Ranges = BuildRanges();
-        static readonly string[] ListPaths = { "users", "regs", "cmds", "tasks" };
+        static readonly string[] ListPaths = { "users", "regs", "cmds", "tasks", "xmlparts" };
         static readonly string[] BoolMaps = { "tweaks", "bloat", "apps.pkgs" };
         static readonly object Undef = new object();
 
@@ -82,12 +109,19 @@ namespace WinInstaller
             e["locale.ui"] = Firsts(Cat.Langs); e["locale.user"] = Firsts(Cat.Langs); e["locale.system"] = Firsts(Cat.Langs);
             e["locale.kbdDefault"] = Firsts(Cat.Kbds);
             e["locale.tz"] = Firsts(Cat.Timezones);
-            e["install.editionMode"] = S("generic", "custom", "index", "ask");
+            e["install.editionMode"] = S("generic", "custom", "index", "ask", "name", "firmware");
             e["install.edition"] = Names(Cat.Editions);
-            e["install.diskMode"] = S("uefi", "bios", "manual");
+            e["install.diskMode"] = S("uefi", "bios", "manual", "diskpart");
             e["sys.netMode"] = S("workgroup", "domain");
             e["sys.netLoc"] = S("Work", "Home", "Other", "");
-            e["sys.wifiAuth"] = S("WPA2PSK", "open");
+            e["sys.wifiAuth"] = S("WPA2PSK", "open", "WPA3SAE");
+            e["sys.nameMode"] = S("fixed", "serial", "mac", "prompt", "script");
+            e["paging.mode"] = S("auto", "custom", "none");
+            e["ui.search"] = S("default", "hide", "icon", "box", "label");
+            e["ui.pins"] = S("default", "empty", "xml"); e["ui.startPins"] = S("default", "empty", "json"); e["ui.tiles"] = S("default", "empty", "xml");
+            e["ui.effects"] = S("default", "appearance", "performance", "custom"); e["ui.icons"] = S("default", "custom"); e["ui.folders"] = S("default", "custom");
+            e["ui.themeSystem"] = S("dark", "light"); e["ui.themeApps"] = S("dark", "light");
+            List<string> geo = S(""); geo.AddRange(Firsts(new List<string[]>(GenExtras.Regions))); e["locale.geo"] = geo;
             e["sysprep.rename"] = S("none", "serial", "mac");
             e["sysprep.after"] = S("shutdown", "reboot", "quit");
             e["def.mode"] = S("keep", "off", "hard");
@@ -96,8 +130,9 @@ namespace WinInstaller
             e["apps.mgr"] = S("winget", "choco");
             e["users[].group"] = S("Administrators", "Users");
             e["regs[].type"] = Cat.RegTypes;
-            e["cmds[].phase"] = S("specialize", "firstlogon");
-            e["cmds[].kind"] = S("ps", "cmd", "exe");
+            e["cmds[].phase"] = S("specialize", "firstlogon", "defaultuser", "useronce");
+            e["cmds[].kind"] = S("ps", "cmd", "exe", "reg", "vbs");
+            e["xmlparts[].pass"] = S("windowsPE", "offlineServicing", "generalize", "specialize", "auditSystem", "auditUser", "oobeSystem");
             e["tasks[].trigger"] = S("logon", "startup", "daily", "weekly", "once", "interval");
             e["tasks[].runAs"] = S("system", "users", "current", "user");
             e["wall.style"] = S("center", "tile", "stretch", "fit", "fill", "span");
@@ -108,6 +143,9 @@ namespace WinInstaller
         {
             Dictionary<string, int[]> r = new Dictionary<string, int[]>();
             r["install.index"] = new int[] { 1, 99 }; r["install.diskId"] = new int[] { 0, 99 }; r["install.dataDiskId"] = new int[] { 0, 99 };
+            r["install.targetPart"] = new int[] { 1, 128 }; r["paging.min"] = new int[] { 16, 1048576 }; r["paging.max"] = new int[] { 16, 1048576 };
+            r["policy.pwdDays"] = new int[] { 0, 999 }; r["policy.lockTries"] = new int[] { 0, 999 }; r["policy.lockWindow"] = new int[] { 1, 99999 }; r["policy.lockTime"] = new int[] { 1, 99999 };
+            r["install.check.minGb"] = new int[] { 0, 1000000 }; r["install.check.maxGb"] = new int[] { 0, 1000000 };
             r["install.recoverySize"] = new int[] { 100, 1000000 }; r["install.efiSize"] = new int[] { 50, 100000 }; r["install.winSize"] = new int[] { 0, 100000000 };
             r["remote.rdpPort"] = new int[] { 1, 65535 }; r["net.prefix"] = new int[] { 1, 32 }; r["act.kmsPort"] = new int[] { 1, 65535 };
             r["autologon.count"] = new int[] { 1, 999999999 }; r["autologon.user"] = new int[] { -1, 999 }; r["tasks[].n"] = new int[] { 1, 1000000 }; r["tasks[].limit"] = new int[] { 0, 100000 };
@@ -121,6 +159,7 @@ namespace WinInstaller
                 case "users": return DefaultUser();
                 case "regs": return DefaultReg();
                 case "cmds": return DefaultCmd();
+                case "xmlparts": return DefaultXmlPart();
                 default: return DefaultTask();
             }
         }

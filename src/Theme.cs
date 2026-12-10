@@ -190,6 +190,10 @@ namespace WinInstaller
         {
             switch (name)
             {
+                case "palette":
+                    g.DrawEllipse(p, 3f, 3f, 18f, 18f);
+                    g.FillEllipse(fill, 6.8f, 7.6f, 2.8f, 2.8f); g.FillEllipse(fill, 11.6f, 5.8f, 2.8f, 2.8f); g.FillEllipse(fill, 15.4f, 9.4f, 2.8f, 2.8f); g.FillEllipse(fill, 7.6f, 13.8f, 2.8f, 2.8f);
+                    break;
                 case "disc":
                     g.DrawEllipse(p, 3f, 3f, 18f, 18f); g.DrawEllipse(p, 9f, 9f, 6f, 6f);
                     break;

@@ -11,7 +11,8 @@ namespace WinInstaller
     partial class GenEditor
     {
         static readonly string[] Pool = { "", " ", "a", "User", "bob", "it's", "x&y<z>", "C:\\Tools", "D:\\a b\\", "10.0.0.5", "256.1.1.1", "pool.ntp.org", "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY",
-            "Администратор", "line1\r\nline2", "HKLM\\SOFTWARE\\X", "HKCU\\Software\\Y", "echo hi", "Write-Host 1", "03:00", "Foo.Bar", ".iso", "E", "Z", "PC-01", "12345678" };
+            "Администратор", "line1\r\nline2", "HKLM\\SOFTWARE\\X", "HKCU\\Software\\Y", "echo hi", "Write-Host 1", "03:00", "Foo.Bar", ".iso", "E", "Z", "PC-01", "12345678",
+            "<A/>", "<A>", "{\"pinnedList\":[]}", "#112233", "Microsoft-Windows-Shell-Setup", "[HKEY_CURRENT_USER\\Software\\T]", "select disk 0\r\nclean", "<AppLockerPolicy Version=\"1\"/>" };
 
         static void Collect(Control root, List<Control> acc)
         {

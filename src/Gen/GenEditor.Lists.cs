@@ -40,6 +40,7 @@ namespace WinInstaller
                 case "users": return GenState.DefaultUser();
                 case "regs": return GenState.DefaultReg();
                 case "cmds": return GenState.DefaultCmd();
+                case "xmlparts": return GenState.DefaultXmlPart();
                 default: return GenState.DefaultTask();
             }
         }
@@ -145,7 +146,7 @@ namespace WinInstaller
             UiCard p = new UiCard();
             p.BackColor = Theme.Card2;
             p.Pad = 14;
-            p.Text = (key == "users" ? "Пользователь " : key == "regs" ? "Параметр " : key == "cmds" ? "Команда " : "Задача ") + (index + 1);
+            p.Text = (key == "users" ? "Пользователь " : key == "regs" ? "Параметр " : key == "cmds" ? "Команда " : key == "xmlparts" ? "Фрагмент " : "Задача ") + (index + 1);
             p.Width = 600;
             iv.Panel = p;
             iv.Ctx.Parent = p; iv.Ctx.InnerW = p.Width - 2 * p.Pad; iv.Ctx.Track = false;
@@ -188,11 +189,18 @@ namespace WinInstaller
                     break;
                 case "cmds":
                     Txt(x, BI(item, "desc"), "Описание", half: true, ph: "Что делает");
-                    Sel(x, BI(item, "phase"), "Когда выполнять", Opts("specialize", "Specialize (SYSTEM, до пользователей)", "firstlogon", "FirstLogon (первый вход)"), half: true);
-                    Sel(x, BI(item, "kind"), "Тип", Opts("ps", "PowerShell-скрипт", "cmd", "CMD / batch", "exe", "Командная строка (программа с аргументами)"), half: true);
+                    Sel(x, BI(item, "phase"), "Когда выполнять", Opts("specialize", "Specialize (SYSTEM, до пользователей)", "firstlogon", "FirstLogon (первый вход)", "defaultuser", "Профиль по умолчанию (SYSTEM)", "useronce", "Каждому пользователю (один раз)"), half: true);
+                    Sel(x, BI(item, "kind"), "Тип", Opts("ps", "PowerShell-скрипт", "cmd", "CMD / batch", "exe", "Командная строка (программа с аргументами)", "reg", "Файл реестра (.reg)", "vbs", "VBScript"), half: true);
+                    Txt(x, BI(item, "body"), "Содержимое .reg", lines: 6, vis: delegate() { return item.S("kind") == "reg"; }, ph: "[HKEY_LOCAL_MACHINE\\SOFTWARE\\…]");
+                    Txt(x, BI(item, "body"), "Код VBScript", lines: 5, vis: delegate() { return item.S("kind") == "vbs"; });
                     Txt(x, BI(item, "body"), "Код PowerShell (можно несколько строк)", lines: 5, vis: delegate() { return item.S("kind") == "ps"; });
                     Txt(x, BI(item, "body"), "Команды CMD (можно несколько строк)", lines: 5, vis: delegate() { return item.S("kind") == "cmd"; });
                     Txt(x, BI(item, "body"), "Командная строка", lines: 2, vis: delegate() { return item.S("kind") == "exe"; }, ph: "msiexec /i D:\\app.msi /qn");
+                    break;
+                case "xmlparts":
+                    Sel(x, BI(item, "pass"), "Проход", Opts("specialize", "specialize", "oobeSystem", "oobeSystem", "windowsPE", "windowsPE", "offlineServicing", "offlineServicing", "generalize", "generalize", "auditSystem", "auditSystem", "auditUser", "auditUser"), half: true);
+                    Txt(x, BI(item, "component"), "Компонент", half: true, ph: "Microsoft-Windows-Shell-Setup");
+                    Txt(x, BI(item, "xml"), "Элементы внутри компонента (XML)", lines: 5, ph: "<Display><ColorDepth>32</ColorDepth></Display>");
                     break;
                 default:   // tasks
                     Func<string> tr = delegate() { return item.S("trigger"); };

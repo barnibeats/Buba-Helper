@@ -1,7 +1,7 @@
 ﻿# Проверка генератора файлов ответов: создаёт XML из файла настроек и проверяет его без установки Windows.
 #   - XML well-formed;
 #   - команда извлечения скриптов (первая в specialize) не длиннее 259 знаков;
-#   - все вшитые скрипты (ScriptFile) разбираются парсером PowerShell без синтаксических ошибок.
+#   - вшитые файлы (ScriptFile): .ps1 разбираются парсером PowerShell, .xml - как XML.
 # Запуск:  powershell -ExecutionPolicy Bypass -File devtools\check-gen.ps1 [bin\Buba-Helper.exe] [docs\example-image-settings.json]
 param(
     [string]$Exe = (Join-Path $PSScriptRoot '..\bin\Buba-Helper.exe'),
@@ -28,7 +28,12 @@ try {
         $f = Join-Path $tmp (Split-Path $n.path -Leaf)
         ($n.InnerText.Trim() -split '\n') | Set-Content $f -Encoding UTF8
         $err = $null
-        [void][Management.Automation.Language.Parser]::ParseFile($f, [ref]$null, [ref]$err)
+        if ($f -like '*.ps1') { [void][Management.Automation.Language.Parser]::ParseFile($f, [ref]$null, [ref]$err) }
+        elseif ($f -like '*.xml') {
+            try { [void][xml](Get-Content $f -Raw -Encoding UTF8) }
+            catch { $bad++; Write-Host ('{0,-26} ОШИБКА: {1}' -f (Split-Path $f -Leaf), $_.Exception.Message); continue }
+        }
+        else { continue }   # .cmd, .reg, .vbs, .json: проверять нечем
         $mark = if ($err) { $bad++; 'ОШИБКА' } else { 'ok' }
         Write-Host ('{0,-26} {1}' -f (Split-Path $f -Leaf), $mark)
         foreach ($e in $err) { Write-Host ('    строка {0}: {1}' -f $e.Extent.StartLineNumber, $e.Message) }

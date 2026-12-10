@@ -118,11 +118,24 @@ for (let i = 0; i < N; i++) add('fuzz:' + i, fuzzState());
    по-прежнему сравнивалось посимвольно (новые возможности по умолчанию выключены и в результат не попадают):
    1) команда извлечения скриптов ищет файл ответов и в Panther\Unattend\Unattend.xml (иначе при развёртывании образа
       через dism /Apply-Image скрипты не извлекались);
-   2) RegSet скрывает вывод ошибок reg.exe (в окне при установке мелькал текст ошибки). */
+   2) RegSet скрывает вывод ошибок reg.exe (в окне при установке мелькал текст ошибки);
+   3) значения с кавычкой или с \ на конце при пробелах PowerShell 5.1 искажает при передаче в reg.exe - для них
+      вместо RegSet собирается командная строка целиком (R() в src/Gen/Generator.cs). */
 const EXTRACT_OLD = String.raw`powershell -NoProfile -Command &quot;$x=New-Object Xml.XmlDocument;$x.Load('C:\Windows\Panther\unattend.xml');$x.SelectNodes('//*[@path]')|%{md (Split-Path $_.path) -Force|Out-Null;($_.InnerText.Trim()-split'\n')|sc $_.path -Enc UTF8}&quot;`;
 const EXTRACT_NEW = String.raw`powershell -nop -c &quot;$x=[xml](gc -Raw -Enc UTF8 (gi C:\Windows\Panther\*nattend.xml,C:\Windows\Panther\*\*nattend.xml -ea 0)[0]);$x.SelectNodes('//*[@path]')|%{md (Split-Path $_.path) -Force|Out-Null;($_.InnerText.Trim()-split'\n')|sc $_.path -Enc UTF8}&quot;`;
 const REGSET_OLD = '    reg.exe @a | Out-Null', REGSET_NEW = '    reg.exe @a 2>&1 | Out-Null';
-const patched = xml => xml.split(EXTRACT_OLD).join(EXTRACT_NEW).split(REGSET_OLD).join(REGSET_NEW);
+const PS_STR = "'(?:[^'\u2018\u2019\u201A\u201B]|''|\u2018\u2018|\u2019\u2019|\u201A\u201A|\u201B\u201B)*'";
+const REG_LINE = new RegExp(`^( *)RegSet (${PS_STR}) (${PS_STR}) (\\S+) (${PS_STR})(?=\\r?$)`, 'gm');
+const unq = s => s.slice(1, -1).replace(/(['\u2018\u2019\u201A\u201B])\1/g, '$1');
+const psq = s => "'" + s.replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&') + "'";
+const mangles = s => s.includes('"') || (s.endsWith('\\') && /\s/.test(s));
+const cmdArg = s => '"' + s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"';
+const regQuoting = xml => xml.replace(REG_LINE, (line, ind, k, n, type, d) => {
+  const [key, name, data] = [k, n, d].map(unq);
+  if (![key, name, data].some(mangles)) return line;
+  return ind + 'Start-Process -FilePath reg.exe -NoNewWindow -Wait -ArgumentList ' + psq('add ' + cmdArg(key) + (name ? ' /v ' + cmdArg(name) : ' /ve') + ' /t ' + type + ' /d ' + cmdArg(data) + ' /f');
+});
+const patched = xml => regQuoting(xml.split(EXTRACT_OLD).join(EXTRACT_NEW).split(REGSET_OLD).join(REGSET_NEW));
 
 function js(state, preset) {
   const problems = [];

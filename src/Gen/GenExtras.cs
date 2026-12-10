@@ -6,7 +6,7 @@ using System.Collections.Generic;
 
 namespace WinInstaller
 {
-    static class GenExtras
+    static partial class GenExtras
     {
         const string ExplorerPol = "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer";
         const string SystemPol = "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System";
@@ -167,8 +167,10 @@ Stop-Transcript | Out-Null";
                 "[IO.File]::WriteAllText(\"$lm\\LayoutModification.json\", '{\"pinnedList\":[]}', (New-Object Text.UTF8Encoding($false)))");
             g.Items.Add(t);
 
-            foreach (Tw it in g.Items) Cat.TwIndex[it.Id] = it;
-            Cat.Tweaks.Add(g);
+            Register(g);
+            PatchSystem();
+            PatchBloat();
+            PatchLocale();
         }
     }
 }

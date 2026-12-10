@@ -53,6 +53,17 @@ namespace WinInstaller
             dst.Add(Convert.ToString(item, CultureInfo.InvariantCulture));
         }
 
+        /// <summary>Узел из разобранного XML (свои фрагменты и импорт). Объявления пространств имён родителей не переносятся.</summary>
+        public static XN From(System.Xml.XmlElement e)
+        {
+            XN n = new XN();
+            n.Name = e.Name;
+            foreach (System.Xml.XmlAttribute a in e.Attributes) if (a.Name != "xmlns") n.Attrs.Add(new string[] { a.Name, a.Value });
+            foreach (System.Xml.XmlNode k in e.ChildNodes) if (k is System.Xml.XmlElement) n.Kids.Add(From((System.Xml.XmlElement)k));
+            if (n.Kids.Count == 0 && e.InnerText.Length > 0) n.Kids.Add(e.InnerText);
+            return n;
+        }
+
         public static string Str(object v) { return Convert.ToString(v, CultureInfo.InvariantCulture); }
         public static XN S(string name, object val) { return E(name, null, Str(val)); }
         public static XN B(string name, bool val) { return E(name, null, val ? "true" : "false"); }

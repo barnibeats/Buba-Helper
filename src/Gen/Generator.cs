@@ -21,7 +21,7 @@ namespace WinInstaller
         public string Os;
     }
 
-    static class Generator
+    static partial class Generator
     {
         const string AdminLoginName = "Administrator";
         const string PsTestTcp = "function Test-Tcp($h, $p) { try { $c = New-Object Net.Sockets.TcpClient; $r = $c.BeginConnect($h, $p, $null, $null); $ok = $r.AsyncWaitHandle.WaitOne(3000) -and $c.Connected; $c.Close(); return $ok } catch { return $false } }";
@@ -52,7 +52,23 @@ namespace WinInstaller
             return sb.Append('\'').ToString();
         }
 
-        static string R(string key, string name, string type, string data) { return "RegSet " + Q(key) + " " + Q(name) + " " + type + " " + Q(data); }
+        static string R(string key, string name, string type, string data)
+        {
+            if (!PsMangles(key) && !PsMangles(name) && !PsMangles(data)) return "RegSet " + Q(key) + " " + Q(name) + " " + type + " " + Q(data);
+            // PowerShell 5.1 искажает такие аргументы при передаче программе, поэтому командная строка reg.exe собирается целиком
+            string line = "add " + CmdArg(key) + (name.Length > 0 ? " /v " + CmdArg(name) : " /ve") + " /t " + type + " /d " + CmdArg(data) + " /f";
+            return "Start-Process -FilePath reg.exe -NoNewWindow -Wait -ArgumentList " + Q(line);
+        }
+
+        /// <summary>Аргумент, который PowerShell 5.1 передаст внешней программе не так, как написано: с кавычкой или с \ на конце при пробелах.</summary>
+        static bool PsMangles(string s) { return s.IndexOf('"') >= 0 || (s.EndsWith("\\") && Regex.IsMatch(s, "\\s")); }
+
+        /// <summary>Аргумент в кавычках по правилам разбора командной строки Windows.</summary>
+        static string CmdArg(string s)
+        {
+            string e = Regex.Replace(s, "(\\\\*)\"", "$1$1\\\"");   // \ перед кавычкой удваиваются, сама кавычка экранируется
+            return "\"" + Regex.Replace(e, "(\\\\+)\\z", "$1$1") + "\"";      // \ перед закрывающей кавычкой удваиваются
+        }
 
         static string Norm(string s) { return Regex.Replace(s ?? "", "\r\n?", "\n").Trim(); }
 
@@ -96,7 +112,7 @@ namespace WinInstaller
         static DiskResult DiskNodes(JObj inst, Action<string, string, string> wn)
         {
             List<Part> parts = new List<Part>();
-            bool rec = inst.B("recovery");
+            bool rec = inst.B("recovery") && !inst.B("noWinRE");
             if (inst.S("diskMode") == "uefi")
             {
                 if (rec) parts.Add(new Part { Type = "Primary", Size = inst.I("recoverySize"), Label = "Recovery", Format = "NTFS", TypeId = "DE94BBA4-06D1-4D40-A16A-BFD50179D6AC" });
@@ -184,7 +200,8 @@ namespace WinInstaller
                 files.Add(f);
                 return f.Path;
             };
-            Func<string, string> psRun = delegate(string f) { return "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + f + "\""; };
+            string psHidden = st.O("sys").B("hidePs") ? "-WindowStyle Hidden " : "";
+            Func<string, string> psRun = delegate(string f) { return "powershell.exe -NoProfile -ExecutionPolicy Bypass " + psHidden + "-File \"" + f + "\""; };
             Func<string, object[], XN> comp = delegate(string name, object[] kids)
             {
                 return X.E("component", X.A("name", name, "processorArchitecture", arch, "publicKeyToken", "31bf3856ad364e35", "language", "neutral", "versionScope", "nonSxS",
@@ -238,11 +255,19 @@ namespace WinInstaller
                 if (os == "11" && arch == "x86") wn("Windows 11 не существует в 32-битной версии — выберите x64 или ARM64.", "install", "arch");
 
                 List<object> setupKids = new List<object>();
+                List<PeCmd> pe = new List<PeCmd>();
                 int winPart = 3;
                 List<int> wiped = new List<int>();
                 if (I.S("diskMode") == "manual")
                 {
                     if (I.S("editionMode") == "index") wn("Выбор образа по номеру работает только с автоматической разметкой диска — для ручной разметки выберите другой способ выбора редакции.", "install", "install.editionMode");
+                    if (I.S("editionMode") == "name") wn("Выбор образа по имени работает только с автоматической разметкой диска.", "install", "install.editionMode");
+                    if (I.B("compact")) wn("Установка в режиме Compact OS работает только с автоматической разметкой диска.", "install", "install.compact");
+                }
+                else if (I.S("diskMode") == "diskpart")
+                {
+                    winPart = I.I("targetPart");
+                    setupKids.Add(X.E("ImageInstall", null, OsImage(I, winPart)));
                 }
                 else
                 {
@@ -251,11 +276,7 @@ namespace WinInstaller
                     winPart = d.WinId;
                     wiped = d.Wiped;
                     setupKids.Add(X.E("DiskConfiguration", null, d.Disks, X.S("WillShowUI", "OnError")));
-                    List<object> osImage = new List<object>();
-                    if (I.S("editionMode") == "index") osImage.Add(X.E("InstallFrom", null, X.E("MetaData", X.Add, X.S("Key", "/IMAGE/INDEX"), X.S("Value", I.I("index")))));
-                    osImage.Add(X.E("InstallTo", null, X.S("DiskID", I.I("diskId")), X.S("PartitionID", winPart)));
-                    osImage.Add(X.S("WillShowUI", "OnError"));
-                    setupKids.Add(X.E("ImageInstall", null, X.E("OSImage", null, osImage)));
+                    setupKids.Add(X.E("ImageInstall", null, OsImage(I, winPart)));
                 }
                 List<object> userData = new List<object>();
                 userData.Add(X.B("AcceptEula", true));
@@ -277,9 +298,14 @@ namespace WinInstaller
                     activationKey = k;
                     userData.Add(X.E("ProductKey", null, X.S("Key", k), X.S("WillShowUI", "OnError")));
                 }
-                else if (em == "index")
+                else if (em == "index" || em == "name")
                 {
                     userData.Add(X.E("ProductKey", null, X.S("Key", "00000-00000-00000-00000-00000"), X.S("WillShowUI", "OnError")));
+                    if (em == "name" && I.S("imageName").Trim().Length == 0) wn("Укажите имя образа, например «Windows 10 Pro» (как в dism /Get-WimInfo).", "install", "install.imageName");
+                }
+                else if (em == "firmware")
+                {
+                    userData.Add(X.E("ProductKey", null, X.S("WillShowUI", "Never")));   // ключ берётся из прошивки UEFI
                 }
                 setupKids.Add(X.E("UserData", null, userData));
 
@@ -293,17 +319,27 @@ namespace WinInstaller
                     foreach (string[] b in bypass) if (bo != null && bo.B(b[0])) bp.Add(b[1]);
                     if (bp.Count > 0)
                     {
-                        List<XN> cmds = new List<XN>();
-                        for (int i = 0; i < bp.Count; i++)
-                            cmds.Add(X.E("RunSynchronousCommand", X.Add, X.S("Order", i + 1), X.S("Path", "reg.exe add HKLM\\SYSTEM\\Setup\\LabConfig /v " + bp[i] + " /t REG_DWORD /d 1 /f"), X.S("Description", bp[i])));
-                        setupKids.Add(X.E("RunSynchronous", null, cmds));
+                        foreach (string b in bp) pe.Add(new PeCmd("reg.exe add HKLM\\SYSTEM\\Setup\\LabConfig /v " + b + " /t REG_DWORD /d 1 /f", b));
                         wn("Обход проверок оборудования Windows 11 не поддерживается Microsoft: такая система может не получать часть обновлений.", "install", "install.bypass.tpm");
                     }
                 }
+                if (I.B("configSet")) setupKids.Add(X.B("UseConfigurationSet", true));
+                if (Y.B("narrator")) pe.Add(new PeCmd("cmd.exe /c start X:\\Windows\\System32\\Narrator.exe", "Start Narrator"));
+                PeDiskCheck(pe, I, wiped, wn);
+                if (I.S("diskMode") == "diskpart") PeDiskpart(pe, I, wn);
+                if (pe.Count > 0)
+                {
+                    List<XN> cmds = new List<XN>();
+                    for (int i = 0; i < pe.Count; i++)
+                        cmds.Add(X.E("RunSynchronousCommand", X.Add, X.S("Order", i + 1), X.S("Path", pe[i].Path), X.S("Description", pe[i].Desc)));
+                    setupKids.Add(X.E("RunSynchronous", null, cmds));
+                }
                 settingsPE.Add(comp("Microsoft-Windows-Setup", new object[] { setupKids }));
+                string after = !DiskCheckOn(I) ? " будет полностью очищен без подтверждения."
+                    : I.O("check").B("confirm") ? " будет полностью очищен после подтверждения при установке." : " будет полностью очищен, если пройдёт проверку.";
                 for (int i = 0; i < wiped.Count; i++)
                 {
-                    Warn w = new Warn(); w.Text = "ВНИМАНИЕ: диск " + wiped[i] + " будет полностью очищен без подтверждения."; w.Tab = "install"; w.Key = i > 0 ? "install.dataDiskId" : "install.diskId";
+                    Warn w = new Warn(); w.Text = "ВНИМАНИЕ: диск " + wiped[i] + after; w.Tab = "install"; w.Key = i > 0 ? "install.dataDiskId" : "install.diskId";
                     warns.Insert(i, w);
                 }
             }
@@ -335,7 +371,7 @@ namespace WinInstaller
                     continue;
                 }
                 if (Regex.IsMatch(key, "^HKCU\\\\", RegexOptions.IgnoreCase)) key = "HKU\\DefUser" + key.Substring(4);
-                tl.Add("RegSet " + Q(key) + " " + Q(rg.S("name")) + " " + rg.S("type") + " " + Q(rg.S("data")));
+                tl.Add(R(key, rg.S("name"), rg.S("type"), rg.S("data")));
             }
 
             // ---------- Удалённый доступ ----------
@@ -449,6 +485,7 @@ namespace WinInstaller
             List<string> userAll = new List<string>(), userAdmin = new List<string>(), userOther = new List<string>(), runLogon = new List<string>();
             List<string> pagesAll = new List<string>(), pagesOther = new List<string>();
             bool pcFolders = false;
+            List<Tw> tweakLogon = new List<Tw>();
             foreach (TwGroup tgx in Cat.Tweaks)
                 foreach (Tw twx in tgx.Items)
                 {
@@ -459,6 +496,7 @@ namespace WinInstaller
                     foreach (KeyValuePair<string, string> fl in twx.Files) addFile(fl.Key, fl.Value);
                     runLogon.AddRange(twx.RunAtLogon);
                     if (twx.Special == "pcfolders") pcFolders = true;
+                    if (twx.LogonFile != null) tweakLogon.Add(twx);
                 }
 
             // обои рабочего стола: политика обоев читается из профиля пользователя (HKCU), поэтому пишем в шаблон Default и при первом входе
@@ -509,6 +547,11 @@ namespace WinInstaller
                 userOther.Add("SetReg '" + UserPolicies + "\\Explorer' 'SettingsPageVisibility' " + Q("hide:" + string.Join(";", un.ToArray())) + " String");
             }
 
+            PersonalLines(st, os, tl, userAll, twOn, addFile, wn);
+            OemLines(st, tl, wn);
+            AppLockerLines(st, tl, addFile, wn);
+            UserCmdLines(st, tl, userAll, addFile, wn);
+
             // настройки по пользователям: UserSetup.ps1 запускается Active Setup при первом входе каждого пользователя (до Проводника), без окна
             bool needVbs = runLogon.Count > 0;
             if (userAll.Count + userAdmin.Count + userOther.Count > 0)
@@ -551,13 +594,22 @@ namespace WinInstaller
                 tl.Add("");
             }
 
+            PolicyLines(st, tl, twOn, wn);
+            InstallLines(st, tl, wn);
+
             // ---------- Компоненты Windows ----------
             List<string[]> feats = Cat.Features.FindAll(delegate(string[] f) { return tweaks.B("ft_" + f[0]); });
 
             JObj bloat = st.O("bloat");
             List<BloatItem> bloatSel = Cat.Bloat.FindAll(delegate(BloatItem b) { return bloat.B(b.Id) && Cat.BloatOk(b, os); });
-            List<string> bloatPats = new List<string>();
-            foreach (BloatItem b in bloatSel) bloatPats.AddRange(b.Id.Split(';'));
+            List<string> bloatPats = new List<string>(), capPats = new List<string>(), featNames = new List<string>();
+            foreach (BloatItem b in bloatSel)
+                foreach (string pat in b.Id.Split(';'))
+                {
+                    if (pat.StartsWith("cap:")) capPats.Add(pat.Substring(4));
+                    else if (pat.StartsWith("feat:")) featNames.Add(pat.Substring(5));
+                    else bloatPats.Add(pat);
+                }
             if (bloatPats.Count > 0)
             {
                 List<string> qs = new List<string>();
@@ -570,6 +622,7 @@ namespace WinInstaller
                 tl.Add("}");
                 tl.Add("");
             }
+            RemoveComponentLines(tl, capPats, featNames);
             if (tl.Count > 0)
             {
                 bool needUser = tl.Exists(delegate(string l) { return l.Contains("HKU\\DefUser"); });
@@ -589,18 +642,28 @@ namespace WinInstaller
             }
             if (pcFolders) spec.Add(mkSpec("Скрыть папки профиля в «Этом компьютере»", psRun(addFile("ThisPC.ps1", GenExtras.ThisPcPs1)), null, null));
 
+            if (NameByScript(st))
+            {
+                if (Y.S("name").Trim().Length > 0) wn("Имя компьютера задано вручную и одновременно строится скриптом — сработает скрипт.", "system", "sys.name");
+                if (Y.S("netMode") == "domain") wn("Ввод в домен происходит раньше переименования: компьютер попадёт в домен под временным именем. Для домена задайте имя вручную.", "system", "sys.nameMode");
+                addFile("SetComputerName.ps1", SetNamePs1);
+                spec.Add(mkSpec("Имя компьютера", psRun(addFile("ComputerName.ps1", ComputerNameScript(Y, wn))), null, null));
+            }
+
             // ---------- Свои команды / скрипты ----------
             List<JObj> cmdList = st.Objs("cmds");
             for (int i = 0; i < cmdList.Count; i++)
             {
                 JObj c = cmdList[i];
+                if (c.S("phase") != "specialize" && c.S("phase") != "firstlogon") continue;   // остальные - в UserCmdLines
                 string body = Norm(c.S("body"));
                 string desc = c.S("desc").Trim();
                 if (desc.Length == 0) desc = "Команда " + (i + 1);
                 if (body.Length == 0) { wn("Скрипт «" + desc + "» пуст — пропущен.", "scripts", "cmds:" + i); continue; }
                 string cmd;
                 string kind = c.S("kind");
-                if (kind == "exe") cmd = Regex.Replace(body, "\\s*\n\\s*", " ");
+                if (kind == "reg" || kind == "vbs") cmd = psRun(ImportScript(kind, "custom_" + (i + 1), body, addFile));
+                else if (kind == "exe") cmd = Regex.Replace(body, "\\s*\n\\s*", " ");
                 else if (kind == "cmd" && !body.Contains("\n") && ("cmd.exe /c \"" + body + "\"").Length <= 259) cmd = "cmd.exe /c \"" + body + "\"";
                 else if (kind == "cmd") cmd = "cmd.exe /c \"" + addFile("custom_" + (i + 1) + ".cmd", "REM script\n@echo off\n" + body) + "\"";
                 else cmd = psRun(addFile("custom_" + (i + 1) + ".ps1", body));
@@ -710,6 +773,8 @@ namespace WinInstaller
                 logon.Add(mkSpec("Настройка Защитника Windows", null, psRun(addFile("DefenderExclusions.ps1", string.Join("\n", dl.ToArray()))), null));
             }
 
+            foreach (Tw twl in tweakLogon) logon.Add(mkSpec(twl.Label, null, psRun(addFile(twl.LogonFile, twl.LogonBody)), null));
+
             // ---------- Правила брандмауэра ----------
             JObj FW = st.O("fw");
             List<string> fwProgs = DfList(FW.S("progs")), fwDirs = DfList(FW.S("dirs"));
@@ -779,7 +844,15 @@ namespace WinInstaller
             else if (lnkDir.Length == 0 && lnkMap.Count + lnkDesk.Count > 0) wn("Ярлыки: укажите папку, в которой лежат ярлыки.", "desktop", "lnk.dir");
 
             // ---------- Wi-Fi ----------
-            if (Y.B("wifiOn"))
+            if (Y.B("wifiOn") && Y.S("wifiXml").Trim().Length > 0)
+            {
+                string profile = Norm(Y.S("wifiXml"));
+                if (!IsXml(profile)) wn("Wi-Fi: XML профиля повреждён — сеть не добавится. Экспорт: netsh wlan export profile key=clear.", "system", "sys.wifiXml");
+                List<string> wx = new List<string>(new string[] { "$xml = @'", profile, "'@",
+                    "$f = Join-Path $env:TEMP \"wifi-profile.xml\"", "$xml | Set-Content -Path $f -Encoding UTF8", "netsh.exe wlan add profile filename=\"$f\" user=all", "Remove-Item $f -Force" });
+                logon.Add(mkSpec("Подключение к Wi-Fi", null, psRun(addFile("Wifi.ps1", string.Join("\n", wx.ToArray()))), null));
+            }
+            else if (Y.B("wifiOn"))
             {
                 if (Y.S("ssid").Trim().Length == 0) wn("Wi-Fi: не указано имя сети (SSID).", "system", "sys.ssid");
                 if (Y.S("wifiAuth") != "open" && Y.S("wifiPass").Length < 8) wn("Wi-Fi: пароль WPA2 должен содержать не менее 8 символов.", "system", "sys.wifiPass");
@@ -791,12 +864,12 @@ namespace WinInstaller
                 wl.Add("<?xml version=\"1.0\"?>");
                 wl.Add("<WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\">");
                 wl.Add("  <name>$ssid</name>");
-                wl.Add("  <SSIDConfig><SSID><name>$ssid</name></SSID></SSIDConfig>");
+                wl.Add("  <SSIDConfig><SSID><name>$ssid</name></SSID>" + (Y.B("wifiHidden") ? "<nonBroadcast>true</nonBroadcast>" : "") + "</SSIDConfig>");
                 wl.Add("  <connectionType>ESS</connectionType>");
                 wl.Add("  <connectionMode>auto</connectionMode>");
                 wl.Add("  <MSM><security>");
                 wl.Add(open ? "    <authEncryption><authentication>open</authentication><encryption>none</encryption><useOneX>false</useOneX></authEncryption>"
-                            : "    <authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption>");
+                            : "    <authEncryption><authentication>" + (Y.S("wifiAuth") == "WPA3SAE" ? "WPA3SAE" : "WPA2PSK") + "</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption>");
                 if (!open) wl.Add("    <sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>$key</keyMaterial></sharedKey>");
                 wl.Add("  </security></MSM>");
                 wl.Add("</WLANProfile>");
@@ -1003,7 +1076,15 @@ namespace WinInstaller
                 if (tcount > 0) logon.Add(mkSpec("Создание задач планировщика", null, psRun(addFile("ScheduledTasks.ps1", string.Join("\n", tsl.ToArray()))), null));
             }
 
+            string vmTools = VmToolsScript(st);
+            if (vmTools != null) logon.Add(mkSpec("Инструменты гостевой ОС", null, psRun(addFile("VmTools.ps1", vmTools)), null));
             logon.AddRange(customLogon);
+            if (Y.B("restartExplorer") && !Y.B("reboot")) logon.Add(mkSpec("Перезапуск Проводника", null, "cmd.exe /c start \"\" /min " + psRun(addFile("RestartExplorer.ps1", RestartExplorerPs1)), null));
+            if (Y.B("cleanSecrets"))
+            {
+                logon.Add(mkSpec("Удаление файлов с паролями", null, psRun(addFile("Cleanup.ps1", CleanupScript(files))), null));
+                if (!st.O("autologon").B("on")) wn("Файлы с паролями удаляются командой первого входа: включите автовход, иначе они останутся на диске, пока кто-нибудь не войдёт.", "users", "autologon.on");
+            }
             if (Y.B("reboot")) logon.Add(mkSpec("Перезагрузка", null, "shutdown.exe /r /t 15 /c \"Setup finished, restarting\"", null));
 
             // ---------- Извлечение зашитых файлов (первая команда specialize) ----------
@@ -1023,7 +1104,7 @@ namespace WinInstaller
             if (cn.Length > 0 && (cn.Length > 15 || !Regex.IsMatch(cn, "^[A-Za-z0-9-]+\\z") || Regex.IsMatch(cn, "^[0-9]+\\z")))
                 wn("Имя компьютера: до 15 знаков, только латиница, цифры и дефис, не только цифры.", "system", "sys.name");
             settingsSpec.Add(comp("Microsoft-Windows-Shell-Setup", new object[] {
-                X.S("ComputerName", cn.Length > 0 ? cn : "*"),
+                X.S("ComputerName", NameByScript(st) ? "TEMPNAME" : cn.Length > 0 ? cn : "*"),
                 Y.S("org").Trim().Length > 0 ? X.S("RegisteredOrganization", Y.S("org").Trim()) : null,
                 Y.S("owner").Trim().Length > 0 ? X.S("RegisteredOwner", Y.S("owner").Trim()) : null,
                 X.S("TimeZone", L.S("tz")),
@@ -1099,7 +1180,8 @@ namespace WinInstaller
             if (Y.B("hideWireless")) oobe.Add(X.B("HideWirelessSetupInOOBE", true));
             if (users.Count > 0 || (admin.B("enable") && admin.S("pass").Length > 0)) oobe.Add(X.B("HideLocalAccountScreen", true));
             if (Y.S("netLoc").Length > 0) oobe.Add(X.S("NetworkLocation", Y.S("netLoc")));
-            if (Y.B("express")) oobe.Add(X.S("ProtectYourPC", 3));
+            if (Y.B("expressAll")) oobe.Add(X.S("ProtectYourPC", 1));
+            else if (Y.B("express")) oobe.Add(X.S("ProtectYourPC", 3));
             oobeKids.Add(X.E("OOBE", null, oobe));
             List<object> ua = new List<object>();
             if (admin.S("pass").Length > 0) ua.Add(X.PwNode("AdministratorPassword", admin.S("pass"), "AdministratorPassword", obf));
@@ -1124,6 +1206,22 @@ namespace WinInstaller
             List<XN> settingsGen = new List<XN>();
             if (isSys) settingsGen.Add(comp("Microsoft-Windows-Security-SPP", new object[] { X.S("SkipRearm", SP.B("skipRearm") ? 1 : 0) }));
 
+            // свои фрагменты XML: до размножения по архитектурам, чтобы они попали во все копии
+            Dictionary<string, List<XN>> passes = new Dictionary<string, List<XN>>();
+            if (!isSys) passes["windowsPE"] = settingsPE; else passes["generalize"] = settingsGen;
+            passes["specialize"] = settingsSpec;
+            passes["oobeSystem"] = settingsOobe;
+            MergeXmlParts(st, passes, comp, wn);
+            List<XN> extraPasses = new List<XN>();
+            foreach (KeyValuePair<string, List<XN>> p in passes)
+                if (p.Value != settingsPE && p.Value != settingsGen && p.Value != settingsSpec && p.Value != settingsOobe && p.Value.Count > 0)
+                    extraPasses.Add(X.E("settings", X.A("pass", p.Key), ForArchitectures(p.Value, I, arch)));
+
+            settingsPE = ForArchitectures(settingsPE, I, arch);
+            settingsGen = ForArchitectures(settingsGen, I, arch);
+            settingsSpec = ForArchitectures(settingsSpec, I, arch);
+            settingsOobe = ForArchitectures(settingsOobe, I, arch);
+
             // ---------- Сборка ----------
             List<object> extKids = new List<object>();
             foreach (GenFile f in files) extKids.Add(X.E("ScriptFile", X.A("path", f.Path), X.CData(f.Content)));
@@ -1132,6 +1230,7 @@ namespace WinInstaller
                 isSys ? X.E("settings", X.A("pass", "generalize"), settingsGen) : null,
                 X.E("settings", X.A("pass", "specialize"), settingsSpec),
                 X.E("settings", X.A("pass", "oobeSystem"), settingsOobe),
+                extraPasses,
                 files.Count > 0 ? X.E("Extensions", X.A("xmlns", "urn:autounattend-generator:files"), extKids) : null);
             string forWhat = (isSys ? "образа (Sysprep)" : "чистой установки") + ", Windows " + os;
             result.Xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Создано генератором файлов ответов Windows 10/11 (версия " + Cat.Version + "): файл для " + forWhat + " -->\n" + X.Ser(root, 0) + "\n";

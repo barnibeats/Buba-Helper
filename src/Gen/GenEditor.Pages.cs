@@ -10,7 +10,7 @@ namespace WinInstaller
     {
         void BuildPages()
         {
-            PagePresets(); PageLang(); PageInstall(); PageSystem(); PageUsers(); PageTweaks(); PageDesktop(); PageDefender();
+            PagePresets(); PageLang(); PageInstall(); PageSystem(); PageUsers(); PageTweaks(); PageDesktop(); PageLook(); PageDefender();
             PageAccess(); PageActivation(); PageApps(); PagePrograms(); PageScripts(); PageTasks(); PageResult();
         }
 
@@ -56,6 +56,8 @@ namespace WinInstaller
             GCard c2 = AddCard(p, "Файл настроек", null);
             Note(c2.Ctx, "Настройки сохраняются в JSON — того же вида, что у оригинального генератора, поэтому файлы совместимы. Внимание: в файле пароли лежат открытым текстом.");
             Buttons(c2.Ctx, new string[] { "Загрузить настройки…", "Сохранить настройки…", "Сбросить всё" }, new Action[] { LoadSettingsDialog, SaveSettingsDialog, ResetDialog }, null, 160);
+            Note(c2.Ctx, "Можно взять настройки и из готового autounattend.xml: переносится то, что записано в самом XML (язык, диск, редакция, пользователи, свои команды). Твики и оформление из встроенных скриптов не читаются.");
+            Buttons(c2.Ctx, new string[] { "Импорт autounattend.xml…" }, new Action[] { ImportXmlDialog }, null, 220);
         }
 
         // ------------------------------------------------------------ язык и регион
@@ -108,6 +110,9 @@ namespace WinInstaller
             Sel(x, B("locale.kbdDefault"), "Раскладка по умолчанию", OptsOf(Cat.Kbds));
             GCard c2 = AddCard(p, "Часовой пояс", null);
             Sel(c2.Ctx, B("locale.tz"), "Часовой пояс", OptsOf(Cat.Timezones));
+            List<Opt> geo = Opts("", "Не менять (по языку)");
+            geo.AddRange(OptsOf(new List<string[]>(GenExtras.Regions)));
+            Sel(c2.Ctx, B("locale.geo"), "Страна или регион", geo);
         }
 
         // ------------------------------------------------------------ установка / sysprep
@@ -136,7 +141,8 @@ namespace WinInstaller
             Func<bool> clean = delegate() { return IsClean; }, sysp = delegate() { return IsSysprep; };
             Func<string> em = delegate() { return St.O("install").S("editionMode"); };
             Func<string> dm = delegate() { return St.O("install").S("diskMode"); };
-            Func<bool> auto = delegate() { return dm() != "manual"; };
+            Func<bool> auto = delegate() { return dm() != "manual" && dm() != "diskpart"; };
+            Func<bool> script = delegate() { return dm() == "diskpart"; };
             Func<bool> winPos = delegate() { return St.O("install").I("winSize") > 0; };
             Func<bool> dataHere = delegate() { return St.O("install").B("dataPart") && winPos(); };
 
@@ -150,7 +156,7 @@ namespace WinInstaller
             GCard c2 = AddCard(p, "Редакция Windows", clean);
             x = c2.Ctx;
             Sel(x, B("arch"), "Архитектура", Opts("amd64", "x64 (64-бит)", "x86", "x86 (32-бит, только Windows 10)", "arm64", "ARM64"), half: true);
-            Sel(x, B("install.editionMode"), "Как выбрать редакцию", Opts("generic", "Выбрать редакцию (универсальный ключ)", "custom", "Свой ключ продукта", "index", "Образ по номеру в install.wim", "ask", "Спросить при установке"), half: true);
+            Sel(x, B("install.editionMode"), "Как выбрать редакцию", Opts("generic", "Выбрать редакцию (универсальный ключ)", "custom", "Свой ключ продукта", "index", "Образ по номеру в install.wim", "name", "Образ по имени в install.wim", "firmware", "Ключ из прошивки компьютера (UEFI)", "ask", "Спросить при установке"), half: true);
             Bind be = B("install.edition");
             GRow edRow = Sel(x, be, "Редакция", new List<Opt>(), "Универсальный ключ только выбирает редакцию и не активирует Windows. Активация — потом, вашим ключом, цифровой лицензией или KMS. LTSC / IoT Enterprise: в таком ISO обычно одна редакция — можно выбрать здесь нужную или режим «Образ по номеру» (номер 1).",
                 vis: delegate() { return em() == "generic"; });
@@ -162,6 +168,14 @@ namespace WinInstaller
             });
             Txt(x, B("install.key"), "Ключ продукта", ph: "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", vis: delegate() { return em() == "custom"; });
             Num(x, B("install.index"), "Номер образа (1, 2, …)", 1, 99, "Посмотреть: dism /get-wiminfo /wimfile:D:\\sources\\install.wim", vis: delegate() { return em() == "index"; });
+            Txt(x, B("install.imageName"), "Имя образа", "Посмотреть: dism /get-wiminfo /wimfile:D:\\sources\\install.wim", ph: "Windows 10 Pro", vis: delegate() { return em() == "name"; });
+            Chk(x, B("install.compact"), "Установить в режиме Compact OS (сжатые системные файлы)", "Экономит несколько гигабайт на маленьком диске.");
+            Chk(x, B("install.noWinRE"), "Отключить среду восстановления (WinRE) и не создавать её раздел");
+            Chk(x, B("install.configSet"), "Копировать папку $OEM$ с флешки (UseConfigurationSet)");
+            Sub(x, "Один файл для нескольких архитектур");
+            Chk(x, B("install.alsoAmd64"), "Также x64", half: true, vis: delegate() { return St.S("arch") != "amd64"; });
+            Chk(x, B("install.alsoX86"), "Также x86 (32-бит)", half: true, vis: delegate() { return St.S("arch") != "x86"; });
+            Chk(x, B("install.alsoArm64"), "Также ARM64", half: true, vis: delegate() { return St.S("arch") != "arm64"; });
             Func<bool> w11 = delegate() { return Os == "11"; };
             Sub(x, "Windows 11: обход проверок оборудования", w11);
             Chk(x, B("install.bypass.tpm"), "Не проверять наличие TPM 2.0", vis: w11);
@@ -173,9 +187,12 @@ namespace WinInstaller
 
             GCard c3 = AddCard(p, "Разметка диска", clean);
             x = c3.Ctx;
-            Sel(x, B("install.diskMode"), "Режим", Opts("uefi", "Автоматически: очистить диск, UEFI / GPT", "bios", "Автоматически: очистить диск, BIOS / MBR (не для Windows 11)", "manual", "Вручную (диск выбирается в установщике)"));
-            Alert(x, "⚠ Выбранный диск будет полностью очищен, без каких-либо подтверждений. Проверьте номер диска!", auto);
-            Num(x, B("install.diskId"), "Номер диска", 0, 99, "Обычно 0. Если в ПК несколько дисков, сверьтесь с diskpart (list disk).", true, auto);
+            Sel(x, B("install.diskMode"), "Режим", Opts("uefi", "Автоматически: очистить диск, UEFI / GPT", "bios", "Автоматически: очистить диск, BIOS / MBR (не для Windows 11)", "manual", "Вручную (диск выбирается в установщике)", "diskpart", "Свой скрипт diskpart"));
+            Txt(x, B("install.diskpart"), "Команды diskpart (по одной в строке)", "Скрипт сам выбирает и размечает диск. Раздел для Windows должен получиться на диске и под номером, указанными ниже.", lines: 8, vis: script, ph: "select disk 0\r\nclean\r\nconvert gpt");
+            Alert(x, "⚠ Скрипт выполнится так, как написан: проверьте номер диска в нём.", script);
+            Num(x, B("install.targetPart"), "Номер раздела для Windows", 1, 128, null, true, script);
+            Alert(x, "⚠ Выбранный диск будет полностью очищен, без каких-либо подтверждений. Проверьте номер диска!", delegate() { return auto() && !St.O("install").O("check").B("confirm"); });
+            Num(x, B("install.diskId"), "Номер диска", 0, 99, "Обычно 0. Если в ПК несколько дисков, сверьтесь с diskpart (list disk).", true, delegate() { return auto() || script(); });
             Num(x, B("install.efiSize"), "Размер раздела EFI, МБ", 50, 100000, null, true, delegate() { return auto() && dm() == "uefi"; });
             Num(x, B("install.winSize"), "Размер раздела Windows, МБ", 0, 100000000, "0 — весь диск. Например, 100000 ≈ 100 ГБ.", true, auto);
             Chk(x, B("install.recovery"), "Создать раздел восстановления (WinRE)", vis: auto);
@@ -188,6 +205,8 @@ namespace WinInstaller
             Txt(x, B("install.dataLetter"), "Буква раздела данных", "Одна буква, кроме C. Если она занята, Windows назначит другую.", true, delegate() { return auto() && dataHere(); }, "D");
             Num(x, B("install.dataDiskId"), "Номер второго диска", 0, 99, null, true, delegate() { return auto() && St.O("install").B("dataDisk"); });
             Txt(x, B("install.dataDiskLetter"), "Буква второго диска", half: true, vis: delegate() { return auto() && St.O("install").B("dataDisk"); }, ph: "E");
+
+            CardDiskCheck(p);
 
             GCard c4 = AddCard(p, "Профиль и повторная активация", sysp);
             x = c4.Ctx;
@@ -226,7 +245,11 @@ namespace WinInstaller
             GPage p = AddPage("system", "Система", "monitor");
             GCard c1 = AddCard(p, "Компьютер", null);
             RowCtx x = c1.Ctx;
-            Txt(x, B("sys.name"), "Имя компьютера", "До 15 знаков: латиница, цифры, дефис. Пусто = случайное", true);
+            Func<string> nm = delegate() { return IsClean ? St.O("sys").S("nameMode") : "fixed"; };
+            Sel(x, B("sys.nameMode"), "Как задать имя компьютера", Opts("fixed", "Указать здесь", "serial", "По серийному номеру", "mac", "По MAC-адресу", "prompt", "Спросить при установке", "script", "Своим скриптом PowerShell"), vis: delegate() { return IsClean; });
+            Txt(x, B("sys.name"), "Имя компьютера", "До 15 знаков: латиница, цифры, дефис. Пусто = случайное", true, delegate() { return nm() == "fixed"; });
+            Txt(x, B("sys.namePrefix"), "Префикс имени", "Итоговое имя: префикс + номер, обрезано до 15 знаков", true, delegate() { return nm() == "serial" || nm() == "mac"; }, "PC");
+            Txt(x, B("sys.nameScript"), "Скрипт, который возвращает имя", lines: 4, vis: delegate() { return nm() == "script"; }, ph: "'KASSA-' + (Get-Random -Maximum 1000)");
             Txt(x, B("sys.owner"), "Владелец", half: true);
             Txt(x, B("sys.org"), "Организация", half: true);
             Sel(x, B("sys.netMode"), "Участие в сети", Opts("workgroup", "Рабочая группа", "domain", "Домен Active Directory"), half: true);
@@ -246,14 +269,23 @@ namespace WinInstaller
             Chk(x, B("sys.express"), "Пропустить «Быстрые параметры» (приватность — по умолчанию отключена)");
             Sel(x, B("sys.netLoc"), "Сетевое расположение", Opts("Work", "Рабочая сеть", "Home", "Домашняя сеть", "Other", "Общедоступная сеть", "", "Спросить"), half: true);
             Chk(x, B("sys.reboot"), "Перезагрузить компьютер после выполнения всех команд при первом входе");
+            Chk(x, B("sys.restartExplorer"), "Перезапустить Проводник после всех команд при первом входе", vis: delegate() { return !St.O("sys").B("reboot"); });
+            Chk(x, B("sys.expressAll"), "«Быстрые параметры»: включить всё (вместо отключения)", "Диагностика, персонализация и т. п. будут включены.");
+            Chk(x, B("sys.noNet"), "Разрешить установку без интернета (Windows 11)", vis: delegate() { return Os == "11"; });
+            Chk(x, B("sys.narrator"), "Запустить экранный диктор при установке и после неё");
+            Chk(x, B("sys.hidePs"), "Скрывать окна PowerShell при выполнении скриптов");
 
             GCard c3 = AddCard(p, "Wi-Fi (профиль подключается при первом входе)", null);
             x = c3.Ctx;
             Chk(x, B("sys.wifiOn"), "Добавить сеть Wi-Fi");
             Func<bool> wifi = delegate() { return St.O("sys").B("wifiOn"); };
             Txt(x, B("sys.ssid"), "Имя сети (SSID)", half: true, vis: wifi);
-            Sel(x, B("sys.wifiAuth"), "Защита", Opts("WPA2PSK", "WPA2-Personal (AES)", "open", "Открытая сеть"), half: true, vis: wifi);
+            Sel(x, B("sys.wifiAuth"), "Защита", Opts("WPA2PSK", "WPA2-Personal (AES)", "WPA3SAE", "WPA3-Personal", "open", "Открытая сеть"), half: true, vis: wifi);
             Txt(x, B("sys.wifiPass"), "Пароль", half: true, vis: delegate() { return wifi() && St.O("sys").S("wifiAuth") != "open"; });
+            Chk(x, B("sys.wifiHidden"), "Сеть скрытая (не объявляет своё имя)", vis: wifi);
+            Txt(x, B("sys.wifiXml"), "Или готовый профиль (XML) — тогда поля выше не используются", "Экспорт: netsh wlan export profile key=clear", lines: 3, vis: wifi);
+            CardPaging(p);
+            CardOem(p);
         }
 
         // ------------------------------------------------------------ пользователи
@@ -280,6 +312,8 @@ namespace WinInstaller
 
             GCard c4 = AddCard(p, "Хранение паролей в файле", null);
             Chk(c4.Ctx, B("obfuscate"), "Кодировать пароли в Base64", "Это не шифрование — лишь защита от случайного взгляда. Файл всё равно нужно держать в тайне.");
+            Chk(c4.Ctx, B("sys.cleanSecrets"), "Удалить копии файла ответов и скрипты с паролями после установки", "Файлы в C:\\Windows\\Panther и одноразовые скрипты удаляются при первом входе. Нужен автовход.");
+            CardPolicy(p);
         }
 
         /// <summary>Выбор пользователя для автовхода: «встроенный администратор» (-1) и пользователи из списка.</summary>
@@ -435,6 +469,7 @@ namespace WinInstaller
             Txt(x, B("fw.udpIn"), "Входящие порты UDP", half: true, ph: "1434");
             Txt(x, B("fw.tcpOut"), "Исходящие порты TCP (например, порт сервера)", half: true, ph: "2303");
             Chk(x, B("fw.defender"), "Добавить найденные программы в исключения процессов Защитника");
+            CardAppLocker(p);
         }
 
         // ------------------------------------------------------------ рабочий стол и ярлыки
@@ -548,6 +583,7 @@ namespace WinInstaller
             foreach (Pkg k in Cat.Packages)
                 Chk(x, BMap("apps.pkgs", k.Id, null), k.Name, "winget: " + k.Winget + " · choco: " + k.Choco, true);
             Txt(x, B("apps.custom"), "Свои пакеты (идентификаторы winget или Chocolatey — по одному в строке, зависят от выбранного менеджера)", lines: 3, ph: "Notepad++.Notepad++");
+            CardVmTools(p);
         }
 
         // ------------------------------------------------------------ скрипты и планировщик
@@ -556,8 +592,9 @@ namespace WinInstaller
         {
             GPage p = AddPage("scripts", "Скрипты", "script");
             GCard c = AddCard(p, "Свои команды и скрипты", null);
-            Note(c.Ctx, "Specialize — выполняется от имени SYSTEM до создания пользователей, без сети и без интерфейса. FirstLogon — при первом входе в систему, в сессии пользователя, с правами администратора. Выполняются по порядку сверху вниз.");
+            Note(c.Ctx, "Specialize — от имени SYSTEM до создания пользователей, без сети и без интерфейса. FirstLogon — при первом входе, с правами администратора. «Профиль по умолчанию» — от SYSTEM с загруженным кустом HKU\\DefUser (в .reg пишите HKEY_CURRENT_USER). «Каждому пользователю» — один раз при первом входе каждого, с его правами; Windows ждёт окончания скрипта. Выполняются по порядку сверху вниз.");
             ListEditor(c, "cmds", "+ Добавить команду / скрипт", "");
+            CardXmlParts(p);
         }
 
         void PageTasks()

@@ -64,7 +64,7 @@ namespace WinInstaller
                     break;
                 case "kiosk":
                     On(tw, "telemetry", "consumer", "wer", "nolock", "nopwlogon", "highperf", "nosleep", "hibernate", "faststart", "noautoupdate", "noreboot", "sticky", "autoplay", "notaskview", "nosearchbox", "feeds", "copilot", "chat", "edgefre", "edgebg", "gamedvr", "w11widgets");
-                    foreach (BloatItem b in Cat.Bloat) if (!b.Id.Contains("WindowsStore")) bl[b.Id] = true;
+                    foreach (BloatItem b in Cat.Bloat) if (!b.Extra && !b.Id.Contains("WindowsStore")) bl[b.Id] = true;
                     s.O("autologon")["on"] = true; s.O("autologon")["always"] = true;
                     s.O("sys")["reboot"] = true;
                     break;
